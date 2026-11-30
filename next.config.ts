@@ -30,6 +30,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["pg", "imapflow", "mailparser", "ldapts", "nodemailer", "bcryptjs", "openid-client"],
+  // pg reads the CA at runtime from the database URL's `sslrootcert`, which the build cannot see
+  outputFileTracingIncludes: {
+    "/*": ["./db/certs/*.crt"],
+  },
   experimental: {
     serverActions: { bodySizeLimit: "26mb" },
   },

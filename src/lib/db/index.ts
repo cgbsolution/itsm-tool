@@ -19,11 +19,15 @@ const g = globalThis as unknown as { __itsmPool?: pg.Pool }
 
 export function pool(): pg.Pool {
   if (!g.__itsmPool) {
+    const schema = config.databaseSchema()
     const p = new Pool({
       connectionString: config.databaseUrl(),
       max: Number(process.env.DATABASE_POOL_MAX ?? 10),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
+      // only this schema is visible, so a missing table fails instead of resolving to another
+      // application's `public` table (startup parameter: also honoured by the Supabase pooler)
+      options: schema ? `-c search_path=${schema}` : undefined,
     })
     p.on("error", (err) => log.error("db.pool_error", { err }))
     g.__itsmPool = p

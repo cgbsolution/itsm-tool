@@ -15,14 +15,49 @@ function bool(name: string, fallback: boolean): boolean {
   return ["1", "true", "yes", "on"].includes(v.toLowerCase())
 }
 
+/** Supabase's public root CA, relative to the app folder (next.config.ts adds it to the build). */
+const SUPABASE_CA = "db/certs/supabase-prod-ca-2021.crt"
+
+function parseUrl(url: string | undefined): URL | null {
+  try {
+    return url ? new URL(url) : null
+  } catch {
+    return null
+  }
+}
+
+function isSupabase(url: URL | null): boolean {
+  return url !== null && /\.supabase\.(com|co)$/i.test(url.hostname)
+}
+
 export const config = {
   appUrl(): string {
     return (env("APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "")
   },
+  /**
+   * Supabase signs its database certificates with its own CA, which Node.js does not trust, so
+   * that CA is added unless the URL names one. It goes in the URL because pg lets the URL's TLS
+   * settings override its `ssl` option; appending leaves the password's encoding untouched.
+   */
   databaseUrl(): string {
     const url = env("DATABASE_URL")
     if (!url) throw new Error("DATABASE_URL is not set")
-    return url
+    const parsed = parseUrl(url)
+    if (!parsed || !isSupabase(parsed) || parsed.searchParams.has("sslrootcert")) return url
+    return `${url}${parsed.search ? "&" : "?"}sslrootcert=${SUPABASE_CA}`
+  },
+  /**
+   * Schema for every table of this product (default: the server's search_path, normally
+   * `public`). Set it when sharing a database with another application, so the two never touch
+   * each other's tables. Required on Supabase, whose public API keys can reach `public`.
+   */
+  databaseSchema(): string | undefined {
+    const s = env("DATABASE_SCHEMA")
+    if (s !== undefined && !/^[a-z_][a-z0-9_]{0,62}$/.test(s)) throw new Error("DATABASE_SCHEMA must be a lower-case identifier")
+    if ((s === undefined || s === "public") && isSupabase(parseUrl(env("DATABASE_URL")))) {
+      throw new Error("DATABASE_SCHEMA must be set to a schema other than public (e.g. itsm) when DATABASE_URL is a Supabase database")
+    }
+    return s
   },
   appSecret(): string {
     const s = env("APP_SECRET")

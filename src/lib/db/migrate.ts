@@ -30,6 +30,8 @@ export async function migrate(dir = config.migrationsDir()): Promise<{ applied: 
   const files = await migrationFiles(dir)
   const client = await pool().connect()
   try {
+    const schema = config.databaseSchema()
+    if (schema) await client.query(`create schema if not exists "${schema}"`)
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY])
     await client.query(
       `create table if not exists schema_migrations (
