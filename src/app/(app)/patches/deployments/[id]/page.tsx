@@ -6,7 +6,7 @@ import { getDeployment } from "@/lib/endpoints/queries"
 import { JOB_STATUSES, REBOOT_LABELS, approvalTone, deploymentTone, jobTone, severityTone, type RebootBehavior } from "@/lib/endpoints/vocab"
 import { formatDateTime } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, KeyValues, PageHeader } from "@/components/ui"
+import { KeyValues, PageHeader, SectionCard, ToneBadge } from "@/components/common"
 import { JobList } from "../../../endpoints/components"
 import { cancelDeploymentAction } from "../../actions"
 
@@ -34,26 +34,26 @@ export default async function DeploymentPage({ params }: { params: Promise<{ id:
       <PageHeader
         back={{ href: "/patches/deployments", label: "Deployments" }}
         title={d.name}
-        subtitle={
+        description={
           <span className="flex flex-wrap items-center gap-2">
-            <Badge tone={deploymentTone(d.status)}>{d.status}</Badge>
+            <ToneBadge tone={deploymentTone(d.status)}>{d.status}</ToneBadge>
             <span className="text-xs">Created {formatDateTime(d.created_at, tz)}{d.created_by_name ? ` by ${d.created_by_name}` : d.policy_name ? ` by policy ${d.policy_name}` : ""}</span>
           </span>
         }
         actions={
           can(actor, "patch.deploy") && open ? (
             <ActionForm action={cancelDeploymentAction.bind(null, d.id)} confirm="Cancel this deployment? Jobs that have not started are cancelled; running installs finish.">
-              <SubmitButton className="btn btn-danger">Cancel deployment</SubmitButton>
+              <SubmitButton variant="destructive">Cancel deployment</SubmitButton>
             </ActionForm>
           ) : undefined
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
-        <div className="min-w-0 space-y-4">
-          <Card title="Progress">
+      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+        <div className="min-w-0 space-y-6">
+          <SectionCard title="Progress">
             {jobs.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-muted-foreground">
                 {d.status === "scheduled"
                   ? `Not started yet. ${d.maintenance_window_name ? `Starts in the maintenance window ${d.maintenance_window_name}` : "Starts"}${d.scheduled_at ? ` at ${formatDateTime(d.scheduled_at, tz)}` : ""}.`
                   : d.status === "completed"
@@ -62,25 +62,25 @@ export default async function DeploymentPage({ params }: { params: Promise<{ id:
               </p>
             ) : (
               <>
-                <div className="h-2 w-full overflow-hidden rounded bg-slate-100">
+                <div className="h-2 w-full overflow-hidden rounded bg-muted">
                   <div className={`h-full ${counts.failed + counts.expired ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${pct}%` }} />
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2 text-sm">
-                  <span className="text-slate-600">{done} of {jobs.length} devices finished</span>
+                  <span className="text-foreground/80">{done} of {jobs.length} devices finished</span>
                   {JOB_STATUSES.filter((s) => counts[s] > 0).map((s) => (
-                    <Badge key={s} tone={jobTone(s)}>{counts[s]} {s}</Badge>
+                    <ToneBadge key={s} tone={jobTone(s)}>{counts[s]} {s}</ToneBadge>
                   ))}
                 </div>
               </>
             )}
-          </Card>
-          <Card title={`Devices (${jobs.length})`}>
+          </SectionCard>
+          <SectionCard title={`Devices (${jobs.length})`}>
             <JobList jobs={jobs} tz={tz} canCancel={false} showDevice />
-          </Card>
+          </SectionCard>
         </div>
 
-        <aside className="space-y-4">
-          <Card title="Details">
+        <aside className="space-y-6">
+          <SectionCard title="Details">
             <KeyValues
               items={[
                 ["Schedule", d.maintenance_window_name ? `Maintenance window ${d.maintenance_window_name}` : d.scheduled_at ? formatDateTime(d.scheduled_at, tz) : "Immediately"],
@@ -94,20 +94,20 @@ export default async function DeploymentPage({ params }: { params: Promise<{ id:
                 ["Description", d.description ? <span key="d" className="prose-plain">{d.description}</span> : null],
               ]}
             />
-          </Card>
-          <Card title={`Patches (${patches.length})`}>
+          </SectionCard>
+          <SectionCard title={`Patches (${patches.length})`}>
             <ul className="space-y-1.5 text-sm">
               {patches.map((p) => (
                 <li key={p.id} className="flex items-start justify-between gap-2">
                   <Link href={`/patches/${p.id}`} className="min-w-0">{p.kb ? `${p.kb} · ` : ""}{p.title}</Link>
                   <span className="flex shrink-0 gap-1">
-                    <Badge tone={severityTone(p.severity)}>{p.severity}</Badge>
-                    {p.approval !== "approved" && <Badge tone={approvalTone(p.approval)}>{p.approval}</Badge>}
+                    <ToneBadge tone={severityTone(p.severity)}>{p.severity}</ToneBadge>
+                    {p.approval !== "approved" && <ToneBadge tone={approvalTone(p.approval)}>{p.approval}</ToneBadge>}
                   </span>
                 </li>
               ))}
             </ul>
-          </Card>
+          </SectionCard>
         </aside>
       </div>
     </>

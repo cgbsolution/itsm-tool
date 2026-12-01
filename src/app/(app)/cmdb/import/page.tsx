@@ -6,8 +6,12 @@ import { IMPORT_MAX_ROWS } from "@/lib/cmdb/mapping"
 import { CI_STATUS_LABELS, FIELD_LABELS } from "@/lib/cmdb/vocab"
 import { formatDateTime, bytes } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, PageHeader, Stat } from "@/components/ui"
+import { PageHeader, SectionCard, StatCard, ToneBadge } from "@/components/common"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { commitImportAction, uploadImportAction } from "../actions"
+import { AlertTriangle, Equal, Pencil, PlusCircle, Rows3, SkipForward } from "lucide-react"
 
 export const metadata = { title: "Import configuration items" }
 
@@ -16,16 +20,16 @@ const MAX_LISTED = 200
 
 function UploadCard() {
   return (
-    <Card title="Upload a CSV file">
-      <ActionForm action={uploadImportAction} className="space-y-3">
-        <input type="file" name="file" accept=".csv,text/csv,text/plain" required className="block w-full text-sm" />
-        <p className="hint">
+    <SectionCard title="Upload a CSV file">
+      <ActionForm action={uploadImportAction} className="space-y-5">
+        <Input type="file" name="file" accept=".csv,text/csv,text/plain" required />
+        <p className="mt-1.5 text-xs text-muted-foreground">
           Up to 5 MB and {IMPORT_MAX_ROWS.toLocaleString("en")} rows, comma- or semicolon-separated, UTF-8 (Excel “CSV UTF-8” works). Nothing is
           changed until you check the preview and confirm.
         </p>
         <SubmitButton pendingText="Reading…">Upload and preview</SubmitButton>
       </ActionForm>
-    </Card>
+    </SectionCard>
   )
 }
 
@@ -44,17 +48,17 @@ function ColumnsHelp() {
     ["anything else", "Stored as an attribute, e.g. cpu, ram, storage, os_name, mac_address."],
   ]
   return (
-    <Card title="Columns">
+    <SectionCard title="Columns">
       <dl className="space-y-1.5 text-sm">
         {rows.map(([k, v]) => (
           <div key={k}>
-            <dt className="font-mono text-xs text-slate-700">{k}</dt>
-            {v && <dd className="text-xs text-slate-500">{v}</dd>}
+            <dt className="font-mono text-xs text-foreground/80">{k}</dt>
+            {v && <dd className="text-xs text-muted-foreground">{v}</dd>}
           </div>
         ))}
       </dl>
-      <p className="hint">Empty cells leave existing values unchanged. The export from the CMDB list can be edited and imported back.</p>
-    </Card>
+      <p className="mt-1.5 text-xs text-muted-foreground">Empty cells leave existing values unchanged. The export from the CMDB list can be edited and imported back.</p>
+    </SectionCard>
   )
 }
 
@@ -67,7 +71,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
     return (
       <>
         <PageHeader title="Import configuration items" back={{ href: "/cmdb", label: "CMDB" }} />
-        <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
+        <div className="grid gap-6 lg:grid-cols-[1fr_24rem]">
           <UploadCard />
           <ColumnsHelp />
         </div>
@@ -88,7 +92,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
     return (
       <>
         <PageHeader title="Import configuration items" back={{ href: "/cmdb", label: "CMDB" }} />
-        <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{error}</p>
+        <p className="rounded-md bg-red-50 dark:bg-red-500/15 px-3 py-2 text-sm text-red-700 dark:text-red-300 ring-1 ring-red-200 dark:ring-red-500/30">{error}</p>
         <UploadCard />
       </>
     )
@@ -101,31 +105,31 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
       <>
         <PageHeader
           title="Import finished"
-          subtitle={`${file.file_name} · imported ${formatDateTime(committed.at, tz)}`}
+          description={`${file.file_name} · imported ${formatDateTime(committed.at, tz)}`}
           back={{ href: "/cmdb", label: "CMDB" }}
           actions={
             <>
-              <Link className="btn" href="/cmdb/import">Import another file</Link>
-              <Link className="btn btn-primary" href="/cmdb?sort=updated">View items</Link>
+              <Button asChild variant="outline"><Link href="/cmdb/import">Import another file</Link></Button>
+              <Button asChild><Link href="/cmdb?sort=updated">View items</Link></Button>
             </>
           }
         />
-        <div className="mb-4 grid gap-3 sm:grid-cols-5">
-          <Stat label="Rows" value={s.rows} />
-          <Stat label="Created" value={s.created} tone="green" />
-          <Stat label="Updated" value={s.updated} />
-          <Stat label="Unchanged" value={s.unchanged} />
-          <Stat label="Skipped" value={s.skipped} tone={s.skipped ? "red" : undefined} />
+        <div className="grid gap-3 sm:grid-cols-5">
+          <StatCard icon={Rows3} label="Rows" value={s.rows} />
+          <StatCard icon={PlusCircle} label="Created" value={s.created} tone="green" />
+          <StatCard icon={Pencil} label="Updated" value={s.updated} />
+          <StatCard icon={Equal} label="Unchanged" value={s.unchanged} />
+          <StatCard icon={SkipForward} label="Skipped" value={s.skipped} tone={s.skipped ? "red" : undefined} />
         </div>
         {s.errors.length > 0 && (
-          <Card title={`Errors (${s.errors.length}${s.skipped > s.errors.length ? "+" : ""})`} className="mb-4">
+          <SectionCard title={`Errors (${s.errors.length}${s.skipped > s.errors.length ? "+" : ""})`}>
             <IssueList items={s.errors.slice(0, MAX_LISTED)} tone="red" />
-          </Card>
+          </SectionCard>
         )}
         {s.warnings.length > 0 && (
-          <Card title={`Warnings (${s.warnings.length})`}>
+          <SectionCard title={`Warnings (${s.warnings.length})`}>
             <IssueList items={s.warnings.slice(0, MAX_LISTED)} tone="amber" />
-          </Card>
+          </SectionCard>
         )}
       </>
     )
@@ -139,21 +143,21 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
     <>
       <PageHeader
         title="Check the import"
-        subtitle={`${file.file_name} · ${bytes(file.size_bytes)} · ${p.delimiter === ";" ? "semicolon" : p.delimiter === "\t" ? "tab" : "comma"}-separated`}
+        description={`${file.file_name} · ${bytes(file.size_bytes)} · ${p.delimiter === ";" ? "semicolon" : p.delimiter === "\t" ? "tab" : "comma"}-separated`}
         back={{ href: "/cmdb", label: "CMDB" }}
-        actions={<Link className="btn" href="/cmdb/import">Upload a different file</Link>}
+        actions={<Button asChild variant="outline"><Link href="/cmdb/import">Upload a different file</Link></Button>}
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Stat label="Rows" value={p.counts.rows} />
-        <Stat label="New items" value={p.counts.create} tone="green" />
-        <Stat label="Updates" value={p.counts.update} />
-        <Stat label="With errors" value={p.counts.error} tone={p.counts.error ? "red" : undefined} sub={p.counts.error ? "skipped on import" : undefined} />
+      <div className="grid gap-5 sm:grid-cols-4">
+        <StatCard icon={Rows3} label="Rows" value={p.counts.rows} />
+        <StatCard icon={PlusCircle} label="New items" value={p.counts.create} tone="green" />
+        <StatCard icon={Pencil} label="Updates" value={p.counts.update} />
+        <StatCard icon={AlertTriangle} label="With errors" value={p.counts.error} tone={p.counts.error ? "red" : undefined} hint={p.counts.error ? "skipped on import" : undefined} />
       </div>
 
-      <Card title="Import" className="mb-4">
+      <SectionCard title="Import">
         {writable === 0 ? (
-          <p className="text-sm text-red-700">No row can be imported. Fix the errors below and upload the file again.</p>
+          <p className="text-sm text-red-700 dark:text-red-300">No row can be imported. Fix the errors below and upload the file again.</p>
         ) : (
           <ActionForm
             action={commitImportAction.bind(null, file.id)}
@@ -163,87 +167,87 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
             <SubmitButton pendingText="Importing…">
               Import {writable} row{writable === 1 ? "" : "s"}
             </SubmitButton>
-            <span className="text-sm text-slate-600">
+            <span className="text-sm text-foreground/80">
               Runs in one transaction{p.counts.error ? `; the ${p.counts.error} row${p.counts.error === 1 ? "" : "s"} with errors are skipped` : ""}.
             </span>
           </ActionForm>
         )}
-      </Card>
+      </SectionCard>
 
-      <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
-        <Card title="Columns">
+      <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
+        <SectionCard title="Columns">
           <ul className="space-y-1.5 text-sm">
             {p.columns.map((c) => (
               <li key={c.index} className="flex items-start justify-between gap-2">
                 <span className="truncate font-mono text-xs" title={c.header}>{c.header || `(column ${c.index + 1})`}</span>
                 {c.target.kind === "field" ? (
-                  <Badge tone="blue">{FIELD_LABELS[c.target.field] ?? c.target.field}</Badge>
+                  <ToneBadge tone="blue">{FIELD_LABELS[c.target.field] ?? c.target.field}</ToneBadge>
                 ) : c.target.kind === "attribute" ? (
-                  <Badge tone="purple">attribute {c.target.key}</Badge>
+                  <ToneBadge tone="purple">attribute {c.target.key}</ToneBadge>
                 ) : (
-                  <Badge title={c.target.reason}>ignored</Badge>
+                  <ToneBadge title={c.target.reason}>ignored</ToneBadge>
                 )}
               </li>
             ))}
           </ul>
-        </Card>
+        </SectionCard>
 
-        <Card title={`First ${Math.min(PREVIEW_ROWS, p.rows.length)} rows`} bodyClassName="p-0">
+        <SectionCard title={`First ${Math.min(PREVIEW_ROWS, p.rows.length)} rows`} bodyClassName="p-0">
           <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Line</th>
-                  <th>Action</th>
-                  <th>Code</th>
-                  <th>Name</th>
-                  <th>Class</th>
-                  <th>Status</th>
-                  <th>Owner</th>
-                  <th>Serial</th>
-                  <th>Attributes</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Line</TableHead>
+                  <TableHead>Action</TableHead>
+                  <TableHead>Code</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Class</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Owner</TableHead>
+                  <TableHead>Serial</TableHead>
+                  <TableHead>Attributes</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {p.rows.slice(0, PREVIEW_ROWS).map((r) => (
-                  <tr key={r.line} className={r.errors.length ? "bg-red-50/50" : undefined}>
-                    <td className="text-xs text-slate-500">{r.line}</td>
-                    <td>
-                      {r.action === "create" ? <Badge tone="green">new</Badge> : r.action === "update" ? <Badge tone="blue">update</Badge> : <Badge tone="red">error</Badge>}
-                    </td>
-                    <td className="font-mono text-xs">{r.code || "—"}</td>
-                    <td className="max-w-48 truncate">{r.values?.name ?? (r.action === "update" ? <span className="text-slate-400">unchanged</span> : r.code)}</td>
-                    <td className="text-slate-600">{r.className ?? "—"}</td>
-                    <td className="text-slate-600">{r.values?.status ? CI_STATUS_LABELS[r.values.status] : "—"}</td>
-                    <td className="text-xs text-slate-600">{r.values?.owner_email ?? "—"}</td>
-                    <td className="font-mono text-xs">{r.values?.serial_no ?? "—"}</td>
-                    <td className="max-w-64 text-xs text-slate-500">
+                  <TableRow key={r.line} className={r.errors.length ? "bg-red-50/50 dark:bg-red-500/15" : undefined}>
+                    <TableCell className="text-xs text-muted-foreground">{r.line}</TableCell>
+                    <TableCell>
+                      {r.action === "create" ? <ToneBadge tone="green">new</ToneBadge> : r.action === "update" ? <ToneBadge tone="blue">update</ToneBadge> : <ToneBadge tone="red">error</ToneBadge>}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{r.code || "—"}</TableCell>
+                    <TableCell className="max-w-48 truncate">{r.values?.name ?? (r.action === "update" ? <span className="text-muted-foreground">unchanged</span> : r.code)}</TableCell>
+                    <TableCell className="text-foreground/80">{r.className ?? "—"}</TableCell>
+                    <TableCell className="text-foreground/80">{r.values?.status ? CI_STATUS_LABELS[r.values.status] : "—"}</TableCell>
+                    <TableCell className="text-xs text-foreground/80">{r.values?.owner_email ?? "—"}</TableCell>
+                    <TableCell className="font-mono text-xs">{r.values?.serial_no ?? "—"}</TableCell>
+                    <TableCell className="max-w-64 text-xs text-muted-foreground">
                       {Object.entries(r.rawAttributes)
                         .slice(0, 6)
                         .map(([k, v]) => `${k}: ${v.length > 30 ? v.slice(0, 30) + "…" : v}`)
                         .join(" · ") || "—"}
-                      {r.errors.length > 0 && <div className="mt-1 text-red-700">{r.errors.join("; ")}</div>}
-                      {r.warnings.length > 0 && <div className="mt-1 text-amber-700">{r.warnings.join("; ")}</div>}
-                    </td>
-                  </tr>
+                      {r.errors.length > 0 && <div className="mt-1 text-red-700 dark:text-red-300">{r.errors.join("; ")}</div>}
+                      {r.warnings.length > 0 && <div className="mt-1 text-amber-700 dark:text-amber-300">{r.warnings.join("; ")}</div>}
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
-        </Card>
+        </SectionCard>
       </div>
 
       {errorRows.length > 0 && (
-        <Card title={`Rows with errors (${errorRows.length})`} className="mt-4">
+        <SectionCard title={`Rows with errors (${errorRows.length})`}>
           <IssueList items={errorRows.slice(0, MAX_LISTED).map((r) => ({ line: r.line, message: r.errors.join("; ") }))} tone="red" />
-          {errorRows.length > MAX_LISTED && <p className="hint">…and {errorRows.length - MAX_LISTED} more.</p>}
-        </Card>
+          {errorRows.length > MAX_LISTED && <p className="mt-1.5 text-xs text-muted-foreground">…and {errorRows.length - MAX_LISTED} more.</p>}
+        </SectionCard>
       )}
       {warningRows.length > 0 && (
-        <Card title={`Warnings (${warningRows.length})`} className="mt-4">
+        <SectionCard title={`Warnings (${warningRows.length})`}>
           <IssueList items={warningRows.slice(0, MAX_LISTED).map((r) => ({ line: r.line, message: r.warnings.join("; ") }))} tone="amber" />
-          {warningRows.length > MAX_LISTED && <p className="hint">…and {warningRows.length - MAX_LISTED} more.</p>}
-        </Card>
+          {warningRows.length > MAX_LISTED && <p className="mt-1.5 text-xs text-muted-foreground">…and {warningRows.length - MAX_LISTED} more.</p>}
+        </SectionCard>
       )}
     </>
   )
@@ -254,8 +258,8 @@ function IssueList({ items, tone }: { items: { line: number; message: string }[]
     <ul className="space-y-1 text-sm">
       {items.map((i, n) => (
         <li key={n} className="flex gap-3">
-          <span className="w-16 shrink-0 text-xs text-slate-500">Line {i.line}</span>
-          <span className={tone === "red" ? "text-red-700" : "text-amber-800"}>{i.message}</span>
+          <span className="w-16 shrink-0 text-xs text-muted-foreground">Line {i.line}</span>
+          <span className={tone === "red" ? "text-red-700 dark:text-red-300" : "text-amber-800 dark:text-amber-300"}>{i.message}</span>
         </li>
       ))}
     </ul>

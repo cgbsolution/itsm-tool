@@ -4,7 +4,7 @@ import { AppError } from "@/lib/errors"
 import { getPolicy, listDeviceGroups, patchMaintenanceWindows } from "@/lib/endpoints/queries"
 import { formatDateTime } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Card, PageHeader } from "@/components/ui"
+import { PageHeader, SectionCard } from "@/components/common"
 import { PolicyFields } from "../form"
 import { deletePolicyAction, updatePolicyAction } from "../../actions"
 
@@ -28,19 +28,19 @@ export default async function PolicyPage({ params }: { params: Promise<{ id: str
       <PageHeader
         back={{ href: "/patches/policies", label: "Policies" }}
         title={policy.name}
-        subtitle={`Created ${formatDateTime(policy.created_at, tz)}${policy.last_run_at ? ` · last run ${formatDateTime(policy.last_run_at, tz)}` : ""}`}
+        description={`Created ${formatDateTime(policy.created_at, tz)}${policy.last_run_at ? ` · last run ${formatDateTime(policy.last_run_at, tz)}` : ""}`}
         actions={
           <ActionForm action={deletePolicyAction.bind(null, policy.id)} confirm={`Delete the policy ${policy.name}? Deployments it created are kept.`}>
-            <SubmitButton className="btn btn-danger">Delete</SubmitButton>
+            <SubmitButton variant="destructive">Delete</SubmitButton>
           </ActionForm>
         }
       />
-      <Card>
+      <SectionCard>
         <ActionForm action={updatePolicyAction.bind(null, policy.id)} className="space-y-4">
           <PolicyFields policy={policy} groups={groups} windows={windows} canApprove={can(actor, "patch.approve")} tz={tz} />
           <SubmitButton>Save policy</SubmitButton>
         </ActionForm>
-      </Card>
+      </SectionCard>
     </>
   )
 }

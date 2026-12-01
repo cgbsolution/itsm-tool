@@ -153,7 +153,7 @@ async function isWatcher(db: Db, ticketId: string, userId: string) {
   return !!(await q1("select 1 from ticket_watchers where ticket_id = $1 and user_id = $2", [ticketId, userId], db))
 }
 
-export async function accessFor(db: Db, actor: Actor, t: TicketRow, config?: ItsmConfig): Promise<TicketAccess> {
+export async function accessFor(db: Db, actor: Actor, t: TicketRow, config?: ItsmConfig, watching?: boolean): Promise<TicketAccess> {
   const reopenWindowDays = config?.settings.reopen_window_days ?? 7
   return ticketAccess(
     {
@@ -164,7 +164,7 @@ export async function accessFor(db: Db, actor: Actor, t: TicketRow, config?: Its
       strictAssignment: actor.isSystem ? false : actor.tenant.strictAssignment,
     },
     t,
-    { isWatcher: actor.isSystem ? false : await isWatcher(db, t.id, actor.id), reopenWindowDays }
+    { isWatcher: actor.isSystem ? false : (watching ?? (await isWatcher(db, t.id, actor.id))), reopenWindowDays }
   )
 }
 

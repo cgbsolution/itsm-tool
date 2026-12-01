@@ -2,7 +2,11 @@ import Link from "next/link"
 import { requirePermission } from "@/lib/auth/session"
 import { auditFacets, listAudit, type AuditFilters } from "@/lib/reports/audit"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { EmptyState, PageHeader, Pagination, qs } from "@/components/ui"
+import { DataCard, Disclosure, EmptyState, FormSelect, PageHeader, qs, TableFooterBar } from "@/components/common"
+import { FilterBar, SearchField } from "@/components/common/filter-bar"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDateTime } from "@/lib/format"
 import { verifyAuditAction } from "./actions"
 
@@ -33,122 +37,124 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader
         title="Audit log"
-        subtitle={actor.isSuperadmin ? "All tenants and system events (you are a super administrator)" : `Security-relevant events in ${actor.tenant.name}`}
+        description={actor.isSuperadmin ? "All tenants and system events (you are a super administrator)" : `Security-relevant events in ${actor.tenant.name}`}
         actions={
           <>
-            <a className="btn" href={`/api/export/audit${qs(exportParams)}`}>
+            <Button asChild variant="outline"><a href={`/api/export/audit${qs(exportParams)}`}>
               Export CSV
-            </a>
+            </a></Button>
             <ActionForm action={verifyAuditAction}>
-              <SubmitButton className="btn btn-primary" pendingText="Verifying…">
+              <SubmitButton pendingText="Verifying…">
                 Verify integrity
               </SubmitButton>
             </ActionForm>
           </>
         }
       />
-      <p className="-mt-3 mb-4 text-xs text-slate-500">
+      <p className="-mt-3 text-xs text-muted-foreground">
         The log is append-only and hash-chained: each entry includes the hash of the one before, so a changed or deleted entry breaks the chain. Verification checks the whole
         installation&apos;s chain.
       </p>
 
-      <form method="get" className="card mb-4 grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-8">
-        <input name="action" defaultValue={sp.action} placeholder="Action starts with… (e.g. admin.)" className="input lg:col-span-2" list="audit-actions" />
-        <datalist id="audit-actions">
-          {facets.actionPrefixes.map((a) => (
-            <option key={a} value={`${a}.`} />
-          ))}
-        </datalist>
-        <input name="actor" defaultValue={sp.actor} placeholder="Actor email" className="input" />
-        <select name="entityType" defaultValue={sp.entityType ?? ""} className="input">
-          <option value="">Any entity</option>
-          {facets.entityTypes.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-        <input name="entityId" defaultValue={sp.entityId} placeholder="Entity id" className="input" />
-        <input name="from" type="date" defaultValue={sp.from} className="input" aria-label="From date" title="From" />
-        <input name="to" type="date" defaultValue={sp.to} className="input" aria-label="To date" title="To" />
-        <div className="flex gap-2">
-          {actor.isSuperadmin && (
-            <select name="tenant" defaultValue={sp.tenant ?? ""} className="input" aria-label="Tenant">
-              <option value="">All tenants</option>
-              <option value="system">System (no tenant)</option>
-              {tenants.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
+      <DataCard
+        title="Entries"
+        toolbar={
+          <FilterBar>
+            <Input name="action" defaultValue={sp.action} placeholder="Action starts with… (e.g. admin.)" className="h-9 w-36" list="audit-actions" />
+            <datalist id="audit-actions">
+              {facets.actionPrefixes.map((a) => (
+                <option key={a} value={`${a}.`} />
               ))}
-            </select>
-          )}
-          <button className="btn btn-primary">Filter</button>
-        </div>
-        {Object.values(base).some(Boolean) && (
-          <Link href="/reports/audit" className="self-center text-xs lg:col-span-8">
-            Clear filters
-          </Link>
-        )}
-      </form>
-
-      {rows.length === 0 ? (
-        <EmptyState title="No entries">No audit entries match these filters.</EmptyState>
-      ) : (
-        <div className="card overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Time</th>
-                {actor.isSuperadmin && <th>Tenant</th>}
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Entity</th>
-                <th>Summary</th>
-                <th>IP</th>
-              </tr>
-            </thead>
-            <tbody>
+            </datalist>
+            <Input className="h-9 w-36" name="actor" defaultValue={sp.actor} placeholder="Actor email" />
+            <FormSelect size="sm" className="w-40" name="entityType" defaultValue={sp.entityType ?? ""}>
+              <option value="">Any entity</option>
+              {facets.entityTypes.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </FormSelect>
+            <Input className="h-9 w-36" name="entityId" defaultValue={sp.entityId} placeholder="Entity id" />
+            <Input className="h-9 w-38" name="from" type="date" defaultValue={sp.from} aria-label="From date" title="From" />
+            <Input className="h-9 w-38" name="to" type="date" defaultValue={sp.to} aria-label="To date" title="To" />
+            <div className="contents">
+              {actor.isSuperadmin && (
+                <FormSelect size="sm" className="w-40" name="tenant" defaultValue={sp.tenant ?? ""} aria-label="Tenant">
+                  <option value="">All tenants</option>
+                  <option value="system">System (no tenant)</option>
+                  {tenants.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </FormSelect>
+              )}
+              
+            </div>
+            {Object.values(base).some(Boolean) && (
+              <Link href="/reports/audit" className="self-center text-xs lg:col-span-8">
+                Clear filters
+              </Link>
+            )}
+          </FilterBar>
+        }
+        footer={<TableFooterBar entityName="entries" page={page} pageSize={pageSize} total={total} href={(p) => `/reports/audit${qs(base, { page: p })}`} />}
+      >
+        {rows.length === 0 ? (
+          <EmptyState title="No entries">No audit entries match these filters.</EmptyState>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Time</TableHead>
+                {actor.isSuperadmin && <TableHead>Tenant</TableHead>}
+                <TableHead>Actor</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Entity</TableHead>
+                <TableHead>Summary</TableHead>
+                <TableHead>IP</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((a) => (
-                <tr key={a.id}>
-                  <td className="text-xs whitespace-nowrap text-slate-500">
+                <TableRow key={a.id}>
+                  <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
                     {formatDateTime(a.created_at, tz)}
-                    <div className="font-mono text-[10px] text-slate-400">#{a.id}</div>
-                  </td>
-                  {actor.isSuperadmin && <td className="text-xs">{a.tenant_name ?? <span className="text-slate-400">system</span>}</td>}
-                  <td className="max-w-[14rem] text-xs break-words">
+                    <div className="font-mono text-[10px] text-muted-foreground">#{a.id}</div>
+                  </TableCell>
+                  {actor.isSuperadmin && <TableCell className="text-xs">{a.tenant_name ?? <span className="text-muted-foreground">system</span>}</TableCell>}
+                  <TableCell className="max-w-[14rem] text-xs break-words">
                     {a.actor_label ? (
-                      <Link href={`/reports/audit${qs({ actor: a.actor_label })}`} className="text-slate-700">
+                      <Link href={`/reports/audit${qs({ actor: a.actor_label })}`} className="text-foreground/80">
                         {a.actor_label}
                       </Link>
                     ) : (
-                      <span className="text-slate-400">—</span>
+                      <span className="text-muted-foreground">—</span>
                     )}
-                  </td>
-                  <td className="font-mono text-xs whitespace-nowrap">{a.action}</td>
-                  <td className="text-xs">
+                  </TableCell>
+                  <TableCell className="font-mono text-xs whitespace-nowrap">{a.action}</TableCell>
+                  <TableCell className="text-xs">
                     {a.entity_type ? (
-                      <Link href={`/reports/audit${qs({ entityType: a.entity_type, entityId: a.entity_id ?? undefined })}`} className="text-slate-700">
+                      <Link href={`/reports/audit${qs({ entityType: a.entity_type, entityId: a.entity_id ?? undefined })}`} className="text-foreground/80">
                         {a.entity_type}
-                        {a.entity_id && <div className="max-w-[12rem] truncate font-mono text-[10px] text-slate-400">{a.entity_id}</div>}
+                        {a.entity_id && <div className="max-w-[12rem] truncate font-mono text-[10px] text-muted-foreground">{a.entity_id}</div>}
                       </Link>
                     ) : (
-                      <span className="text-slate-400">—</span>
+                      <span className="text-muted-foreground">—</span>
                     )}
-                  </td>
-                  <td className="max-w-md text-sm">
+                  </TableCell>
+                  <TableCell className="max-w-md text-sm">
                     <span className="prose-plain">{a.summary ?? ""}</span>
                     {a.data && (
-                      <details className="mt-1">
-                        <summary className="cursor-pointer text-xs text-slate-400">Data</summary>
-                        <pre className="mt-1 max-h-72 max-w-md overflow-auto rounded bg-slate-50 p-2 text-[11px] whitespace-pre-wrap break-all">{JSON.stringify(a.data, null, 2)}</pre>
-                      </details>
+                      <Disclosure title="Data" className="mt-1" triggerClassName="text-xs text-muted-foreground">
+                        <pre className="mt-1 max-h-72 max-w-md overflow-auto rounded bg-muted/50 p-2 text-[11px] whitespace-pre-wrap break-all">{JSON.stringify(a.data, null, 2)}</pre>
+                      </Disclosure>
                     )}
-                  </td>
-                  <td className="font-mono text-xs text-slate-500">{a.ip ?? ""}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">{a.ip ?? ""}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <Pagination page={page} pageSize={pageSize} total={total} href={(p) => `/reports/audit${qs(base, { page: p })}`} />
+            </TableBody>
+          </Table>
+        )}
+      </DataCard>
     </>
   )
 }

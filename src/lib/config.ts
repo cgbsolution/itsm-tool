@@ -34,17 +34,35 @@ export const config = {
   appUrl(): string {
     return (env("APP_URL") ?? "http://localhost:3000").replace(/\/+$/, "")
   },
+  /** Serverless hosts (Vercel, AWS Lambda) run many short-lived copies of the app at the same time. */
+  serverless(): boolean {
+    return env("VERCEL") !== undefined || env("AWS_LAMBDA_FUNCTION_NAME") !== undefined
+  },
   /**
-   * Supabase signs its database certificates with its own CA, which Node.js does not trust, so
-   * that CA is added unless the URL names one. It goes in the URL because pg lets the URL's TLS
-   * settings override its `ssl` option; appending leaves the password's encoding untouched.
+   * Two adjustments for Supabase; the rest of the URL (including the password's encoding) is kept.
+   *
+   * - Supabase signs its database certificates with its own CA, which Node.js does not trust, so
+   *   that CA is added unless the URL names one. It goes in the URL because pg lets the URL's TLS
+   *   settings override its `ssl` option.
+   * - Its session pooler (port 5432) refuses connections beyond 15 in total (EMAXCONNSESSION),
+   *   which a few serverless copies use up. There the transaction pooler (port 6543) is used: it
+   *   shares those connections between many clients. So app code must not rely on session state
+   *   between queries outside a transaction (session advisory locks, SET, temp tables, LISTEN).
    */
   databaseUrl(): string {
-    const url = env("DATABASE_URL")
+    let url = env("DATABASE_URL")
     if (!url) throw new Error("DATABASE_URL is not set")
     const parsed = parseUrl(url)
-    if (!parsed || !isSupabase(parsed) || parsed.searchParams.has("sslrootcert")) return url
+    if (!parsed || !isSupabase(parsed)) return url
+    if (config.serverless() && parsed.hostname.endsWith(".pooler.supabase.com") && parsed.port === "5432") {
+      url = url.replace(`${parsed.hostname}:5432`, `${parsed.hostname}:6543`)
+    }
+    if (parsed.searchParams.has("sslrootcert")) return url
     return `${url}${parsed.search ? "&" : "?"}sslrootcert=${SUPABASE_CA}`
+  },
+  /** Connections per app process. Small on serverless hosts, where many processes share one limit. */
+  databasePoolMax(): number {
+    return Number(env("DATABASE_POOL_MAX") ?? (config.serverless() ? 5 : 10))
   },
   /**
    * Schema for every table of this product (default: the server's search_path, normally

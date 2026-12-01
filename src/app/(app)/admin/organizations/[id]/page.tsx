@@ -5,7 +5,8 @@ import { AppError } from "@/lib/errors"
 import { getOrganization } from "@/lib/admin/organizations"
 import { formatDateTime } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Card, Field, KeyValues, PageHeader } from "@/components/ui"
+import { FormField, FormSelect, KeyValues, PageHeader, SectionCard } from "@/components/common"
+import { Input } from "@/components/ui/input"
 import { deleteOrganizationAction, updateOrganizationAction } from "../actions"
 
 export const metadata = { title: "Organisation" }
@@ -23,26 +24,26 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
   return (
     <>
       <PageHeader title={o.name} back={{ href: "/admin/organizations", label: "Organisations" }} />
-      <div className="grid max-w-4xl gap-4 lg:grid-cols-2">
-        <Card title="Details">
-          <ActionForm action={updateOrganizationAction.bind(null, o.id)} className="space-y-3">
-            <Field label="Name" htmlFor="name" required hint="Unique in this tenant">
-              <input id="name" name="name" className="input" required maxLength={200} defaultValue={o.name} />
-            </Field>
-            <Field label="Email domain" htmlFor="domain">
-              <input id="domain" name="domain" className="input" maxLength={253} defaultValue={o.domain ?? ""} />
-            </Field>
-            <Field label="Status" htmlFor="status">
-              <select id="status" name="status" className="input" defaultValue={o.status}>
+      <div className="grid max-w-4xl gap-6 lg:grid-cols-2">
+        <SectionCard title="Details">
+          <ActionForm action={updateOrganizationAction.bind(null, o.id)} className="space-y-5">
+            <FormField label="Name" htmlFor="name" required hint="Unique in this tenant">
+              <Input id="name" name="name" required maxLength={200} defaultValue={o.name} />
+            </FormField>
+            <FormField label="Email domain" htmlFor="domain">
+              <Input id="domain" name="domain" maxLength={253} defaultValue={o.domain ?? ""} />
+            </FormField>
+            <FormField label="Status" htmlFor="status">
+              <FormSelect id="status" name="status" defaultValue={o.status}>
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
-              </select>
-            </Field>
+              </FormSelect>
+            </FormField>
             <SubmitButton>Save</SubmitButton>
           </ActionForm>
-        </Card>
-        <div className="space-y-4">
-          <Card title="Usage">
+        </SectionCard>
+        <div className="space-y-6">
+          <SectionCard title="Usage">
             <KeyValues
               items={[
                 ["People", <Link key="p" href={`/admin/users?org=${o.id}`}>{o.user_count}</Link>],
@@ -50,13 +51,13 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
                 ["Created", formatDateTime(o.created_at, actor.tenant.timezone)],
               ]}
             />
-          </Card>
-          <Card title="Delete">
-            <p className="mb-3 text-sm text-slate-500">People, tickets and configuration items of this organisation are kept, without an organisation.</p>
+          </SectionCard>
+          <SectionCard title="Delete">
+            <p className="mb-3 text-sm text-muted-foreground">People, tickets and configuration items of this organisation are kept, without an organisation.</p>
             <ActionForm action={deleteOrganizationAction.bind(null, o.id)} confirm={`Delete ${o.name}? ${o.user_count} people and ${o.ticket_count} tickets lose this organisation.`}>
-              <SubmitButton className="btn btn-danger">Delete organisation</SubmitButton>
+              <SubmitButton variant="destructive">Delete organisation</SubmitButton>
             </ActionForm>
-          </Card>
+          </SectionCard>
         </div>
       </div>
     </>

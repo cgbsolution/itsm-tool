@@ -2,6 +2,10 @@
 /** Client pieces of the knowledge base: the Markdown editor with preview, and a copyable snippet. */
 import { useRef, useState } from "react"
 import { renderMarkdown } from "@/lib/kb/markdown"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 
 /**
  * Textarea with a Preview tab. The preview uses the same safe renderer as the
@@ -12,15 +16,15 @@ export function MarkdownEditor({ name, id, defaultValue, rows = 18 }: { name: st
   const [value, setValue] = useState(defaultValue ?? "")
   const [tab, setTab] = useState<"write" | "preview" | "split">("write")
   const tabBtn = (t: typeof tab, label: string) => (
-    <button type="button" className={`btn btn-sm ${tab === t ? "" : "btn-ghost"}`} aria-pressed={tab === t} onClick={() => setTab(t)}>
+    <Button type="button" size="sm" variant={tab === t ? "secondary" : "ghost"} aria-pressed={tab === t} onClick={() => setTab(t)}>
       {label}
-    </button>
+    </Button>
   )
   const preview = (
     <div
-      className="md min-h-40 overflow-x-auto rounded-md border border-slate-200 bg-white p-3 text-sm"
+      className="md min-h-40 overflow-x-auto rounded-lg border bg-card p-4"
       // safe: renderMarkdown escapes all HTML and allow-lists URLs (see src/lib/kb/markdown.ts)
-      dangerouslySetInnerHTML={{ __html: renderMarkdown(value) || '<p class="text-slate-400">Nothing to preview yet.</p>' }}
+      dangerouslySetInnerHTML={{ __html: renderMarkdown(value) || '<p class="text-muted-foreground">Nothing to preview yet.</p>' }}
     />
   )
   return (
@@ -29,19 +33,19 @@ export function MarkdownEditor({ name, id, defaultValue, rows = 18 }: { name: st
         {tabBtn("write", "Write")}
         {tabBtn("preview", "Preview")}
         <span className="hidden lg:inline">{tabBtn("split", "Side by side")}</span>
-        <span className="ml-auto text-xs text-slate-500">
+        <span className="ml-auto text-xs text-muted-foreground">
           Markdown: <code># Heading</code> <code>**bold**</code> <code>*italic*</code> <code>`code`</code> <code>- list</code> <code>&gt; quote</code> <code>| table |</code> <code>[link](https://…)</code>
         </span>
       </div>
       <div className={tab === "split" ? "grid gap-3 lg:grid-cols-2" : ""}>
-        <textarea
+        <Textarea
           id={id}
           name={name}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           rows={rows}
           spellCheck
-          className={`input font-mono text-[13px] leading-relaxed ${tab === "preview" ? "hidden" : ""}`}
+          className={cn("field-sizing-fixed font-mono leading-relaxed md:text-[13px]", tab === "preview" && "hidden")}
         />
         {tab !== "write" && preview}
       </div>
@@ -65,10 +69,10 @@ export function CopyField({ value, label = "Copy" }: { value: string; label?: st
   }
   return (
     <div className="flex min-w-0 gap-1">
-      <input ref={ref} readOnly value={value} className="input min-w-0 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="Markdown snippet" />
-      <button type="button" className="btn btn-sm shrink-0" onClick={copy}>
+      <Input ref={ref} readOnly value={value} className="min-w-0 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} aria-label="Markdown snippet" />
+      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={copy}>
         {copied ? "Copied" : label}
-      </button>
+      </Button>
     </div>
   )
 }

@@ -1,7 +1,8 @@
 import { requirePermission } from "@/lib/auth/session"
 import { deadJobs, systemInfo } from "@/lib/sysadmin/system"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, EmptyState, KeyValues, PageHeader, When, type Tone } from "@/components/ui"
+import { DataCard, Disclosure, EmptyState, KeyValues, PageHeader, SectionCard, type Tone, ToneBadge, When } from "@/components/common"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { bytes, formatDateTime } from "@/lib/format"
 import { retryJobAction } from "./actions"
 
@@ -18,9 +19,9 @@ export default async function SystemPage() {
   const jobCount = (kind: string, status: string) => info.jobs.find((j) => j.kind === kind && j.status === status)?.n ?? 0
   return (
     <>
-      <PageHeader title="System" subtitle="Versions, database migrations, background jobs and storage" back={{ href: "/admin", label: "Administration" }} />
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="Versions">
+      <PageHeader title="System" description="Versions, database migrations, background jobs and storage" back={{ href: "/admin", label: "Administration" }} />
+      <div className="grid gap-6 lg:grid-cols-3">
+        <SectionCard title="Versions">
           <KeyValues
             items={[
               ["Application", <code key="a">{info.appVersion}</code>],
@@ -28,25 +29,25 @@ export default async function SystemPage() {
               ["Database", <span key="d" className="text-xs break-words">{info.dbVersion}</span>],
             ]}
           />
-        </Card>
-        <Card title="Database migrations">
+        </SectionCard>
+        <SectionCard title="Database migrations">
           {info.pending.length > 0 ? (
-            <p className="mb-2 rounded bg-amber-50 px-2 py-1 text-sm text-amber-900 ring-1 ring-amber-200">
+            <p className="mb-2 rounded bg-amber-50 dark:bg-amber-500/15 px-2 py-1 text-sm text-amber-900 dark:text-amber-300 ring-1 ring-amber-200 dark:ring-amber-500/30">
               {info.pending.length} pending: {info.pending.join(", ")}. They are applied at the next start (or with <code>npm run db:migrate</code>).
             </p>
           ) : (
-            <p className="mb-2 text-sm text-emerald-700">The schema is up to date.</p>
+            <p className="mb-2 text-sm text-emerald-700 dark:text-emerald-300">The schema is up to date.</p>
           )}
           <ul className="max-h-48 space-y-1 overflow-y-auto text-xs">
             {info.migrations.map((m) => (
               <li key={m.version} className="flex justify-between gap-2">
                 <code>{m.version}</code>
-                <span className="text-slate-500">{formatDateTime(m.applied_at, tz)}</span>
+                <span className="text-muted-foreground">{formatDateTime(m.applied_at, tz)}</span>
               </li>
             ))}
           </ul>
-        </Card>
-        <Card title="Storage and email">
+        </SectionCard>
+        <SectionCard title="Storage and email">
           <KeyValues
             items={[
               ["Storage directory", <code key="s" className="text-xs break-all">{info.storageDir}</code>],
@@ -56,9 +57,9 @@ export default async function SystemPage() {
                 info.outbox.length ? (
                   <span key="o" className="flex flex-wrap gap-1">
                     {info.outbox.map((o) => (
-                      <Badge key={o.status} tone={o.status === "failed" ? "red" : o.status === "sent" ? "green" : o.status === "skipped" ? "amber" : "blue"}>
+                      <ToneBadge key={o.status} tone={o.status === "failed" ? "red" : o.status === "sent" ? "green" : o.status === "skipped" ? "amber" : "blue"}>
                         {o.status}: {o.n}
-                      </Badge>
+                      </ToneBadge>
                     ))}
                   </span>
                 ) : (
@@ -67,92 +68,91 @@ export default async function SystemPage() {
               ],
             ]}
           />
-        </Card>
+        </SectionCard>
       </div>
 
-      <h2 className="mt-8 mb-3">Job queue</h2>
-      <p className="mb-2 text-xs text-slate-500">All background jobs on this installation: active and dead jobs, and everything from the last 7 days.</p>
+      <h2 className="text-base font-semibold">Job queue</h2>
+      <p className="text-xs text-muted-foreground">All background jobs on this installation: active and dead jobs, and everything from the last 7 days.</p>
       {kinds.length === 0 ? (
-        <EmptyState title="No jobs" />
+        <EmptyState framed title="No jobs" />
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Kind</th>
+        <DataCard>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Kind</TableHead>
                 {JOB_STATUSES.map((s) => (
-                  <th key={s} className="text-right">
+                  <TableHead key={s} className="text-right">
                     {s}
-                  </th>
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {kinds.map((k) => (
-                <tr key={k}>
-                  <td className="font-mono text-xs">{k}</td>
+                <TableRow key={k}>
+                  <TableCell className="font-mono text-xs">{k}</TableCell>
                   {JOB_STATUSES.map((s) => {
                     const n = jobCount(k, s)
                     return (
-                      <td key={s} className="text-right tabular-nums">
-                        {n ? <Badge tone={JOB_TONE[s]}>{n}</Badge> : <span className="text-slate-300">0</span>}
-                      </td>
+                      <TableCell key={s} className="text-right tabular-nums">
+                        {n ? <ToneBadge tone={JOB_TONE[s]}>{n}</ToneBadge> : <span className="text-muted-foreground">0</span>}
+                      </TableCell>
                     )
                   })}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </DataCard>
       )}
 
-      <h2 className="mt-8 mb-3">Dead jobs</h2>
-      <p className="mb-2 text-xs text-slate-500">
+      <h2 className="text-base font-semibold">Dead jobs</h2>
+      <p className="text-xs text-muted-foreground">
         Jobs that failed every attempt (latest 50{actor.isSuperadmin ? ", all tenants" : ", this tenant's"}). Retrying runs them again from the first attempt.
       </p>
       {dead.length === 0 ? (
-        <EmptyState title="No dead jobs" />
+        <EmptyState framed title="No dead jobs" />
       ) : (
-        <div className="card overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Kind</th>
-                <th>Attempts</th>
-                <th>Error</th>
-                <th>Failed</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
+        <DataCard>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>#</TableHead>
+                <TableHead>Kind</TableHead>
+                <TableHead>Attempts</TableHead>
+                <TableHead>Error</TableHead>
+                <TableHead>Failed</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {dead.map((j) => (
-                <tr key={j.id}>
-                  <td className="font-mono text-xs">{j.id}</td>
-                  <td className="font-mono text-xs">
+                <TableRow key={j.id}>
+                  <TableCell className="font-mono text-xs">{j.id}</TableCell>
+                  <TableCell className="font-mono text-xs">
                     {j.kind}
-                    <details className="mt-1">
-                      <summary className="cursor-pointer text-slate-400">payload</summary>
-                      <pre className="mt-1 max-w-xs overflow-x-auto rounded bg-slate-50 p-2 text-[11px]">{JSON.stringify(j.payload, null, 2)}</pre>
-                    </details>
-                  </td>
-                  <td className="tabular-nums">
+                    <Disclosure title="Payload" className="mt-1" triggerClassName="text-xs text-muted-foreground">
+                      <pre className="mt-1 max-w-xs overflow-x-auto rounded bg-muted/50 p-2 text-[11px]">{JSON.stringify(j.payload, null, 2)}</pre>
+                    </Disclosure>
+                  </TableCell>
+                  <TableCell className="tabular-nums">
                     {j.attempts} / {j.max_attempts}
-                  </td>
-                  <td className="max-w-md text-xs break-words text-red-700">{j.last_error ?? ""}</td>
-                  <td className="text-xs whitespace-nowrap text-slate-500">
+                  </TableCell>
+                  <TableCell className="max-w-md text-xs break-words text-red-700 dark:text-red-300">{j.last_error ?? ""}</TableCell>
+                  <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
                     <When value={j.finished_at ?? j.created_at} timeZone={tz} />
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     <ActionForm action={retryJobAction.bind(null, j.id)}>
-                      <SubmitButton className="btn btn-sm">Retry</SubmitButton>
+                      <SubmitButton variant="outline" size="sm">Retry</SubmitButton>
                     </ActionForm>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </DataCard>
       )}
     </>
   )

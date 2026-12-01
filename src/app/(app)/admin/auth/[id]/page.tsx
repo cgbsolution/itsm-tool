@@ -4,7 +4,8 @@ import { getProvider, oidcRedirectUri, type ProviderView } from "@/lib/sysadmin/
 import { assignableRoles } from "@/lib/sysadmin/guard"
 import { AppError } from "@/lib/errors"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Card, PageHeader } from "@/components/ui"
+import { PageHeader, SectionCard } from "@/components/common"
+import { Input } from "@/components/ui/input"
 import { ProviderForm } from "../provider-form"
 import { deleteProviderAction, testLdapAction } from "../actions"
 
@@ -23,33 +24,33 @@ export default async function ProviderPage({ params }: { params: Promise<{ id: s
   const roles = await assignableRoles(actor.tenantId)
   return (
     <>
-      <PageHeader title={provider.name} subtitle={provider.kind === "ldap" ? "LDAP / Active Directory" : "OpenID Connect"} back={{ href: "/admin/auth", label: "Sign-in providers" }} />
-      <div className="grid gap-4 xl:grid-cols-3">
+      <PageHeader title={provider.name} description={provider.kind === "ldap" ? "LDAP / Active Directory" : "OpenID Connect"} back={{ href: "/admin/auth", label: "Sign-in providers" }} />
+      <div className="grid gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <ProviderForm kind={provider.kind} provider={provider} roles={roles} />
         </div>
-        <div className="space-y-4">
+        <div className="space-y-6">
           {provider.kind === "oidc" ? (
-            <Card title="Redirect URI">
-              <p className="mb-2 text-sm text-slate-600">Register this sign-in redirect (callback) URI with the identity provider:</p>
-              <input readOnly className="input font-mono text-xs" value={oidcRedirectUri(provider.id)} aria-label="Redirect URI" />
-            </Card>
+            <SectionCard title="Redirect URI">
+              <p className="mb-2 text-sm text-foreground/80">Register this sign-in redirect (callback) URI with the identity provider:</p>
+              <Input readOnly className="font-mono text-xs" value={oidcRedirectUri(provider.id)} aria-label="Redirect URI" />
+            </SectionCard>
           ) : (
-            <Card title="Test connection">
-              <p className="mb-2 text-sm text-slate-600">Binds with the saved service account and reads the base DN. Save changes first.</p>
+            <SectionCard title="Test connection">
+              <p className="mb-2 text-sm text-foreground/80">Binds with the saved service account and reads the base DN. Save changes first.</p>
               <ActionForm action={testLdapAction.bind(null, provider.id)}>
-                <SubmitButton className="btn" pendingText="Testing…">
+                <SubmitButton variant="outline" pendingText="Testing…">
                   Test connection
                 </SubmitButton>
               </ActionForm>
-            </Card>
+            </SectionCard>
           )}
-          <Card title="Remove">
-            <p className="mb-2 text-sm text-slate-600">People who signed in with this provider keep their accounts but can no longer sign in this way.</p>
+          <SectionCard title="Remove">
+            <p className="mb-2 text-sm text-foreground/80">People who signed in with this provider keep their accounts but can no longer sign in this way.</p>
             <ActionForm action={deleteProviderAction.bind(null, provider.id)} confirm={`Remove the sign-in provider "${provider.name}"?`}>
-              <SubmitButton className="btn btn-danger">Remove provider</SubmitButton>
+              <SubmitButton variant="destructive">Remove provider</SubmitButton>
             </ActionForm>
-          </Card>
+          </SectionCard>
         </div>
       </div>
     </>

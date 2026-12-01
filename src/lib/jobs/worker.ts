@@ -5,7 +5,6 @@
  */
 import os from "node:os"
 import { q, exec, pool } from "@/lib/db"
-import { enqueue } from "@/lib/jobs/queue"
 import { log } from "@/lib/log"
 
 export type Job = { id: number; kind: string; payload: Record<string, unknown>; attempts: number; max_attempts: number }
@@ -32,11 +31,22 @@ function backoffSeconds(attempt: number) {
   return Math.min(3600, 15 * 2 ** Math.max(0, attempt - 1))
 }
 
+/** The last slot this process queued per schedule, so a tick only queries when a new slot starts. */
+const queuedSlots = new Map<string, number>()
+
 async function enqueueSchedules(now: number) {
-  for (const [kind, s] of schedules) {
-    const slot = Math.floor(now / 1000 / s.everySeconds)
-    await enqueue(kind, s.payload, { dedupeKey: `sched:${kind}:${slot}`, maxAttempts: 1 })
-  }
+  const due = [...schedules]
+    .map(([kind, s]) => ({ kind, payload: s.payload, slot: Math.floor(now / 1000 / s.everySeconds) }))
+    .filter((d) => queuedSlots.get(d.kind) !== d.slot)
+  if (due.length === 0) return
+  await exec(
+    `insert into jobs (kind, payload, max_attempts, dedupe_key)
+     select x.kind, x.payload, 1, x.dedupe_key
+       from jsonb_to_recordset($1::jsonb) as x(kind text, payload jsonb, dedupe_key text)
+     on conflict (dedupe_key) do nothing`,
+    [JSON.stringify(due.map((d) => ({ kind: d.kind, payload: d.payload, dedupe_key: `sched:${d.kind}:${d.slot}` })))]
+  )
+  for (const d of due) queuedSlots.set(d.kind, d.slot)
 }
 
 async function runJob(job: Job) {
@@ -80,6 +90,20 @@ async function tick(workerId: string) {
   } finally {
     ticking = false
   }
+}
+
+let lastPass = 0
+
+/**
+ * One pass over the queue, at most once a minute per process. Serverless copies pause between
+ * requests, so a timer there would run only by chance and compete with page loads for database
+ * connections. Instead, the notification check that open browsers make every minute calls this
+ * after its response has been sent.
+ */
+export async function runWorkerPass() {
+  if (Date.now() - lastPass < 60_000) return
+  lastPass = Date.now()
+  await tick(`${os.hostname()}:${process.pid}`)
 }
 
 export function startWorker() {

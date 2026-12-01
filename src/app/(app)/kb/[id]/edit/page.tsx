@@ -6,7 +6,9 @@ import { articleFiles, getArticle, kbCategories } from "@/lib/kb/queries"
 import { fileSnippet } from "@/lib/kb/service"
 import { bytes } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Card, PageHeader } from "@/components/ui"
+import { PageHeader, SectionCard } from "@/components/common"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { deleteArticleFileAction, updateArticleAction, uploadArticleFilesAction } from "../../actions"
 import { ArticleFields, KbStatusBadge } from "../../parts"
 import { CopyField } from "../../client"
@@ -29,7 +31,7 @@ export default async function EditArticlePage({ params }: { params: Promise<{ id
     <>
       <PageHeader
         title={`Edit ${a.number}`}
-        subtitle={
+        description={
           <span className="flex items-center gap-2">
             <KbStatusBadge status={a.status} /> version {a.version} · saving creates version {a.version + 1}
           </span>
@@ -38,49 +40,49 @@ export default async function EditArticlePage({ params }: { params: Promise<{ id
       />
       <div className="space-y-4">
         <ActionForm action={updateArticleAction.bind(null, a.id, a.version)}>
-          <Card>
+          <SectionCard>
             <ArticleFields article={a} categories={categories} />
-            <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-4">
-              <Link href={`/kb/${a.id}`} className="btn btn-ghost">
+            <div className="mt-4 flex justify-end gap-2 border-t border-border pt-4">
+              <Button asChild variant="ghost"><Link href={`/kb/${a.id}`}>
                 Cancel
-              </Link>
+              </Link></Button>
               <SubmitButton pendingText="Saving…">Save</SubmitButton>
             </div>
-          </Card>
+          </SectionCard>
         </ActionForm>
 
-        <Card title={`Attachments and images (${files.length})`}>
-          <p className="mb-3 text-sm text-slate-600">
+        <SectionCard title={`Attachments and images (${files.length})`}>
+          <p className="mb-3 text-sm text-foreground/80">
             Upload a file, then copy its snippet into the article. Images show inline; other files become a download link. Readers can open them only while they can read the article.
           </p>
           {files.length > 0 && (
-            <ul className="mb-4 divide-y divide-slate-100">
+            <ul className="mb-4 divide-y divide-border">
               {files.map((f) => (
                 <li key={f.id} className="grid gap-2 py-2 sm:grid-cols-[minmax(0,14rem)_1fr_auto] sm:items-center">
                   <span className="min-w-0">
                     <a href={`/api/files/${f.id}${f.content_type.startsWith("image/") ? "?inline=1" : ""}`} className="block truncate text-sm" target="_blank" rel="noopener noreferrer">
                       {f.file_name}
                     </a>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-muted-foreground">
                       {f.content_type} · {bytes(f.size_bytes)}
                     </span>
                   </span>
                   <CopyField value={fileSnippet(f)} />
                   <ActionForm action={deleteArticleFileAction.bind(null, a.id, f.id)} confirm={`Remove ${f.file_name}? Links to it in the article will stop working.`}>
-                    <SubmitButton className="btn btn-sm btn-ghost text-red-600">Remove</SubmitButton>
+                    <SubmitButton variant="ghost" size="sm" className="text-destructive">Remove</SubmitButton>
                   </ActionForm>
                 </li>
               ))}
             </ul>
           )}
           <ActionForm action={uploadArticleFilesAction.bind(null, a.id)} resetOnSuccess className="flex flex-wrap items-center gap-2">
-            <input type="file" name="files" multiple className="min-w-0 flex-1 text-sm" aria-label="Files to upload" />
-            <SubmitButton className="btn" pendingText="Uploading…">
+            <Input type="file" name="files" multiple className="min-w-0 flex-1" aria-label="Files to upload" />
+            <SubmitButton variant="outline" pendingText="Uploading…">
               Upload
             </SubmitButton>
           </ActionForm>
-          <p className="hint">Save your text changes first: uploading does not save the article.</p>
-        </Card>
+          <p className="mt-1.5 text-xs text-muted-foreground">Save your text changes first: uploading does not save the article.</p>
+        </SectionCard>
       </div>
     </>
   )

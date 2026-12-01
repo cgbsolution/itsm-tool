@@ -1,5 +1,5 @@
 import { requirePermission } from "@/lib/auth/session"
-import { PageHeader } from "@/components/ui"
+import { PageHeader } from "@/components/common"
 import { ClassForm } from "../class-form"
 
 export const metadata = { title: "New CI class" }

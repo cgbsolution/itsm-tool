@@ -2,14 +2,15 @@ import Link from "next/link"
 import { requireActor, can } from "@/lib/auth/session"
 import { q } from "@/lib/db"
 import { listTickets } from "@/lib/itsm/queries"
-import { Card, EmptyState, PageHeader, StatusBadge, TypeBadge } from "@/components/ui"
+import { EmptyState, PageHeader, RefPill, SectionCard, StatusBadge, TypeBadge } from "@/components/common"
+import { humanize } from "@/lib/itsm/vocab"
 
 export const metadata = { title: "Search" }
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const actor = await requireActor()
   const text = ((await searchParams).q ?? "").trim().slice(0, 200)
-  if (!text) return <EmptyState title="Type something to search for" />
+  if (!text) return <EmptyState framed title="Type something to search for" />
   const like = `%${text.replace(/[\\%_]/g, (c) => "\\" + c)}%`
   const staff = can(actor, "ticket.view_all")
   const [tickets, articles, cis, devices, people] = await Promise.all([
@@ -48,67 +49,67 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHeader title={`Results for “${text}”`} />
-      {nothing && <EmptyState title="Nothing found">Try fewer or different words, or a ticket number.</EmptyState>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {nothing && <EmptyState framed title="Nothing found">Try fewer or different words, or a ticket number.</EmptyState>}
+      <div className="grid gap-6 lg:grid-cols-2">
         {tickets.rows.length > 0 && (
-          <Card title={`Tickets (${tickets.total})`} actions={<Link href={`/tickets?q=${encodeURIComponent(text)}&view=all`} className="text-xs">All</Link>}>
+          <SectionCard title={`Tickets (${tickets.total})`} actions={<Link href={`/tickets?q=${encodeURIComponent(text)}&view=all`} className="text-xs">All</Link>}>
             <ul className="space-y-1.5 text-sm">
               {tickets.rows.map((t) => (
                 <li key={t.id} className="flex items-center gap-2">
                   <TypeBadge type={t.ticket_type} />
-                  <Link href={`/tickets/${t.number}`} className="font-mono text-xs">{t.number}</Link>
+                  <RefPill href={`/tickets/${t.number}`}>{t.number}</RefPill>
                   <span className="min-w-0 flex-1 truncate">{t.subject}</span>
                   <StatusBadge status={t.status} />
                 </li>
               ))}
             </ul>
-          </Card>
+          </SectionCard>
         )}
         {articles.length > 0 && (
-          <Card title="Knowledge articles">
+          <SectionCard title="Knowledge articles">
             <ul className="space-y-1.5 text-sm">
               {articles.map((a) => (
                 <li key={a.id}>
-                  <Link href={`/kb/${a.id}`}>{a.title}</Link> <span className="text-xs text-slate-400">{a.number}</span>
-                  {a.summary && <div className="truncate text-xs text-slate-500">{a.summary}</div>}
+                  <Link href={`/kb/${a.id}`}>{a.title}</Link> <span className="text-xs text-muted-foreground">{a.number}</span>
+                  {a.summary && <div className="truncate text-xs text-muted-foreground">{a.summary}</div>}
                 </li>
               ))}
             </ul>
-          </Card>
+          </SectionCard>
         )}
         {cis.length > 0 && (
-          <Card title="Configuration items">
+          <SectionCard title="Configuration items">
             <ul className="space-y-1.5 text-sm">
               {cis.map((c) => (
                 <li key={c.id}>
-                  <Link href={`/cmdb/${c.id}`} className="font-mono text-xs">{c.ci_code}</Link> {c.name} <span className="text-xs text-slate-400">{c.status}</span>
+                  <RefPill href={`/cmdb/${c.id}`}>{c.ci_code}</RefPill> {c.name} <span className="text-xs text-muted-foreground">{humanize(c.status)}</span>
                 </li>
               ))}
             </ul>
-          </Card>
+          </SectionCard>
         )}
         {devices.length > 0 && (
-          <Card title="Devices">
+          <SectionCard title="Devices">
             <ul className="space-y-1.5 text-sm">
               {devices.map((d) => (
                 <li key={d.id}>
-                  <Link href={`/endpoints/${d.id}`}>{d.hostname}</Link> <span className="text-xs text-slate-400">{d.os_name}</span>
+                  <Link href={`/endpoints/${d.id}`}>{d.hostname}</Link> <span className="text-xs text-muted-foreground">{d.os_name}</span>
                 </li>
               ))}
             </ul>
-          </Card>
+          </SectionCard>
         )}
         {people.length > 0 && (
-          <Card title="People">
+          <SectionCard title="People">
             <ul className="space-y-1.5 text-sm">
               {people.map((p) => (
                 <li key={p.id}>
                   {can(actor, "admin.users") ? <Link href={`/admin/users/${p.id}`}>{p.full_name || p.email}</Link> : p.full_name || p.email}
-                  <span className="text-xs text-slate-400"> · {p.email}{p.department ? ` · ${p.department}` : ""}</span>
+                  <span className="text-xs text-muted-foreground"> · {p.email}{p.department ? ` · ${p.department}` : ""}</span>
                 </li>
               ))}
             </ul>
-          </Card>
+          </SectionCard>
         )}
       </div>
     </>

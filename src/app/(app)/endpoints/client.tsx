@@ -3,13 +3,15 @@
 import { startTransition, useActionState, useRef, useState, type ReactNode } from "react"
 import type { FormState } from "@/lib/actions"
 import { installCommands } from "@/lib/endpoints/vocab"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 
 export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false)
   return (
-    <button
+    <Button
       type="button"
-      className="btn btn-sm shrink-0"
+      variant="outline" size="sm" className="shrink-0"
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text)
@@ -27,7 +29,7 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
       }}
     >
       {done ? "Copied" : label}
-    </button>
+    </Button>
   )
 }
 
@@ -56,6 +58,7 @@ export function TokenCreateForm({ action, serverUrl, children }: { action: Actio
     <div className="space-y-4">
       <form
         ref={ref}
+        inert={pending}
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault()
@@ -63,25 +66,23 @@ export function TokenCreateForm({ action, serverUrl, children }: { action: Actio
           startTransition(() => dispatch(fd))
         }}
       >
-        <fieldset disabled={pending} className="contents">
-          {children}
-        </fieldset>
+        {children}
         {state?.error && (
-          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
+          <p role="alert" className="rounded-md bg-red-50 dark:bg-red-500/15 px-3 py-2 text-sm text-red-700 dark:text-red-300 ring-1 ring-red-200 dark:ring-red-500/30">
             {state.error}
           </p>
         )}
       </form>
       {token && cmds && (
-        <div role="status" className="space-y-3 rounded-md bg-emerald-50 p-3 ring-1 ring-emerald-200">
-          <p className="text-sm font-medium text-emerald-800">Token created. Copy it now: it is shown only once.</p>
+        <div role="status" className="space-y-3 rounded-md bg-emerald-50 dark:bg-emerald-500/15 p-3 ring-1 ring-emerald-200 dark:ring-emerald-500/30">
+          <p className="text-sm font-medium text-emerald-800 dark:text-emerald-300">Token created. Copy it now: it is shown only once.</p>
           <CommandLine command={token} />
           <div>
-            <div className="mb-1 text-xs font-medium text-slate-600">Windows (administrator PowerShell, in the folder with itsm-agent.ps1)</div>
+            <div className="mb-1 text-xs font-medium text-foreground/80">Windows (administrator PowerShell, in the folder with itsm-agent.ps1)</div>
             <CommandLine command={cmds.windows} />
           </div>
           <div>
-            <div className="mb-1 text-xs font-medium text-slate-600">Linux (in the folder with itsm-agent.py)</div>
+            <div className="mb-1 text-xs font-medium text-foreground/80">Linux (in the folder with itsm-agent.py)</div>
             <CommandLine command={cmds.linux} />
           </div>
         </div>
@@ -90,16 +91,19 @@ export function TokenCreateForm({ action, serverUrl, children }: { action: Actio
   )
 }
 
-/** Header checkbox that ticks every checkbox called `name` in the same form. */
+/** Header checkbox that ticks every checkbox marked data-check={name} in the same form. */
 export function CheckAll({ name, label = "Select all" }: { name: string; label?: string }) {
+  const ref = useRef<HTMLButtonElement>(null)
   return (
-    <input
-      type="checkbox"
+    <Checkbox
+      ref={ref}
       aria-label={label}
-      onChange={(e) => {
-        const form = e.currentTarget.form
-        if (!form) return
-        for (const el of Array.from(form.querySelectorAll<HTMLInputElement>(`input[type=checkbox][name="${name}"]`))) el.checked = e.currentTarget.checked
+      onCheckedChange={(checked) => {
+        // each shadcn checkbox keeps its own state, so it has to be clicked rather than set
+        const boxes = ref.current?.form?.querySelectorAll<HTMLButtonElement>(`button[role=checkbox][data-check="${name}"]`)
+        boxes?.forEach((box) => {
+          if ((box.getAttribute("aria-checked") === "true") !== (checked === true)) box.click()
+        })
       }}
     />
   )

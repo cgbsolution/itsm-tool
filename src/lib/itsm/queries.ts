@@ -114,8 +114,9 @@ export async function listTickets(actor: Actor, f: TicketFilters): Promise<{ row
 export type TicketDetail = Awaited<ReturnType<typeof getTicketDetail>>
 
 export async function getTicketDetail(actor: Actor, number: string, db: Db = pool()) {
-  const t = await q1<
+  const ticketQuery = q1<
     TicketRow & {
+      is_watching: boolean
       requester_full_name: string | null
       requester_email: string | null
       assignee_name: string | null
@@ -128,7 +129,8 @@ export async function getTicketDetail(actor: Actor, number: string, db: Db = poo
     }
   >(
     `select t.*, r.full_name as requester_full_name, r.email as requester_email, a.full_name as assignee_name, g.name as group_name,
-            cg.name as cab_group_name, cb.full_name as created_by_name, ci.name as catalog_item_name, ci.form_fields as catalog_form_fields, o.name as organization_name
+            cg.name as cab_group_name, cb.full_name as created_by_name, ci.name as catalog_item_name, ci.form_fields as catalog_form_fields, o.name as organization_name,
+            exists (select 1 from ticket_watchers w where w.ticket_id = t.id and w.user_id = $3) as is_watching
        from tickets t
        left join users r on r.id = t.requester_id
        left join users a on a.id = t.assignee_id
@@ -138,12 +140,12 @@ export async function getTicketDetail(actor: Actor, number: string, db: Db = poo
        left join catalog_items ci on ci.id = t.catalog_item_id
        left join organizations o on o.id = t.organization_id
       where t.tenant_id = $1 and upper(t.number) = upper($2)`,
-    [actor.tenantId, number],
+    [actor.tenantId, number, actor.id],
     db
   )
+  const [t, config] = await Promise.all([ticketQuery, loadItsmConfig(actor.tenantId, db)])
   if (!t) throw notFound("Ticket not found")
-  const config = await loadItsmConfig(actor.tenantId, db)
-  const access = await accessFor(db, actor, t, config)
+  const access = await accessFor(db, actor, t, config, t.is_watching)
   if (!access.canView) throw notFound("Ticket not found")
 
   const [comments, activity, files, links, cis, clocks, approvals, tasks, watchers, kb] = await Promise.all([

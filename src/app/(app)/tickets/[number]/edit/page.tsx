@@ -1,9 +1,11 @@
+import Link from "next/link"
 import { notFound, redirect } from "next/navigation"
 import { requireActor, can } from "@/lib/auth/session"
 import { getTicketDetail, assignmentOptions } from "@/lib/itsm/queries"
 import { AppError } from "@/lib/errors"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Card, PageHeader } from "@/components/ui"
+import { PageHeader } from "@/components/common"
+import { Button } from "@/components/ui/button"
 import { TicketFields } from "../../fields"
 import { updateTicketAction } from "../../actions"
 
@@ -25,9 +27,8 @@ export default async function EditTicketPage({ params }: { params: Promise<{ num
   return (
     <>
       <PageHeader title={`Edit ${t.number}`} back={{ href: `/tickets/${t.number}`, label: t.number }} />
-      <ActionForm action={updateTicketAction.bind(null, t.id, t.number, t.version)} className="max-w-3xl space-y-4">
-        <Card>
-          <TicketFields
+      <ActionForm action={updateTicketAction.bind(null, t.id, t.number, t.version)} className="flex max-w-5xl flex-col gap-6">
+        <TicketFields
             type={t.ticket_type}
             config={d.config}
             staff={can(actor, "ticket.view_all")}
@@ -36,8 +37,12 @@ export default async function EditTicketPage({ params }: { params: Promise<{ num
             timeZone={actor.tenant.timezone}
             editing
           />
-        </Card>
-        <SubmitButton>Save changes</SubmitButton>
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <Button asChild variant="outline">
+            <Link href={`/tickets/${t.number}`}>Cancel</Link>
+          </Button>
+          <SubmitButton pendingText="Saving…">Save changes</SubmitButton>
+        </div>
       </ActionForm>
     </>
   )

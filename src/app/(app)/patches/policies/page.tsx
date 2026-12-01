@@ -6,7 +6,8 @@ import { nextSlot } from "@/lib/endpoints/planning"
 import { humanize } from "@/lib/itsm/vocab"
 import { formatDateTime } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, EmptyState, PageHeader, When } from "@/components/ui"
+import { DataCard, EmptyState, PageHeader, SectionCard, ToneBadge, When } from "@/components/common"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PolicyFields } from "./form"
 import { createPolicyAction } from "../actions"
 
@@ -20,72 +21,72 @@ export default async function PoliciesPage() {
 
   return (
     <>
-      <PageHeader back={{ href: "/patches", label: "Patches" }} title="Patch policies" subtitle="Auto-approval rules and automatic deployment schedules per device group" />
+      <PageHeader back={{ href: "/patches", label: "Patches" }} title="Patch policies" description="Auto-approval rules and automatic deployment schedules per device group" />
       <div className="space-y-4">
         {policies.length === 0 ? (
-          <EmptyState title="No policies yet">Create one below, for example: auto-approve security updates for Pilot after 0 days and deploy them every Tuesday at 02:00.</EmptyState>
+          <EmptyState framed title="No policies yet">Create one below, for example: auto-approve security updates for Pilot after 0 days and deploy them every Tuesday at 02:00.</EmptyState>
         ) : (
-          <div className="card overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Applies to</th>
-                  <th>Auto-approve</th>
-                  <th>Schedule</th>
-                  <th>Last run</th>
-                </tr>
-              </thead>
-              <tbody>
+          <DataCard>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Applies to</TableHead>
+                  <TableHead>Auto-approve</TableHead>
+                  <TableHead>Schedule</TableHead>
+                  <TableHead>Last run</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {policies.map((p) => {
                   const next = p.is_active ? nextSlot(p.schedule_days, p.schedule_time, tz, now) : null
                   return (
-                    <tr key={p.id}>
-                      <td>
+                    <TableRow key={p.id}>
+                      <TableCell>
                         <Link href={`/patches/policies/${p.id}`} className="font-medium">{p.name}</Link>
-                        {!p.is_active && <> <Badge>Inactive</Badge></>}
-                        {p.description && <div className="text-xs text-slate-500">{p.description}</div>}
-                      </td>
-                      <td className="text-slate-600">{p.group_name ?? "Every device"}</td>
-                      <td className="text-slate-600">
+                        {!p.is_active && <> <ToneBadge>Inactive</ToneBadge></>}
+                        {p.description && <div className="text-xs text-muted-foreground">{p.description}</div>}
+                      </TableCell>
+                      <TableCell className="text-foreground/80">{p.group_name ?? "Every device"}</TableCell>
+                      <TableCell className="text-foreground/80">
                         {p.auto_approve_classifications.length ? (
                           <>
                             {p.auto_approve_classifications.map(humanize).join(", ")}
-                            <div className="text-xs text-slate-500">after {p.auto_approve_delay_days} day{p.auto_approve_delay_days === 1 ? "" : "s"}</div>
+                            <div className="text-xs text-muted-foreground">after {p.auto_approve_delay_days} day{p.auto_approve_delay_days === 1 ? "" : "s"}</div>
                           </>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-muted-foreground">—</span>
                         )}
-                      </td>
-                      <td className="text-slate-600">
+                      </TableCell>
+                      <TableCell className="text-foreground/80">
                         {p.schedule_days.length ? (
                           <>
                             {p.schedule_days.length === 7 ? "Daily" : p.schedule_days.map((d) => WEEKDAY_LABELS[d]).join(", ")} at {p.schedule_time}
-                            <div className="text-xs text-slate-500">
+                            <div className="text-xs text-muted-foreground">
                               {p.maintenance_window_name ? `then in ${p.maintenance_window_name} · ` : ""}
                               {REBOOT_LABELS[p.reboot_behavior as RebootBehavior]}
                               {next ? ` · next ${formatDateTime(next, tz)}` : ""}
                             </div>
                           </>
                         ) : (
-                          <span className="text-slate-400">No automatic deployment</span>
+                          <span className="text-muted-foreground">No automatic deployment</span>
                         )}
-                      </td>
-                      <td className="text-xs whitespace-nowrap text-slate-500"><When value={p.last_run_at} timeZone={tz} /></td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-nowrap text-muted-foreground"><When value={p.last_run_at} timeZone={tz} /></TableCell>
+                    </TableRow>
                   )
                 })}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </DataCard>
         )}
 
-        <Card title="New policy">
+        <SectionCard title="New policy">
           <ActionForm action={createPolicyAction} className="space-y-4">
             <PolicyFields groups={groups} windows={windows} canApprove={can(actor, "patch.approve")} tz={tz} />
             <SubmitButton>Create policy</SubmitButton>
           </ActionForm>
-        </Card>
+        </SectionCard>
       </div>
     </>
   )

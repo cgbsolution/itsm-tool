@@ -3,11 +3,14 @@ import { revalidatePath } from "next/cache"
 import { requireActor } from "@/lib/auth/session"
 import { q, q1, exec } from "@/lib/db"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Card, KeyValues, PageHeader, When } from "@/components/ui"
+import { KeyValues, PageHeader, SectionCard, When } from "@/components/common"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { disableMfaAction } from "../../(auth)/actions"
 import { fail, ok, type FormState } from "@/lib/actions"
 import { str } from "@/lib/validate"
 import { isValidTimeZone } from "@/lib/itsm/clock"
+import { Field, FieldLabel } from "@/components/ui/field"
 
 export const metadata = { title: "Profile" }
 
@@ -54,31 +57,31 @@ export default async function ProfilePage() {
   return (
     <>
       <PageHeader title="Profile & security" />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Your details">
-          <ActionForm action={saveProfile} className="space-y-3">
-            <div>
-              <label className="label" htmlFor="full_name">Name</label>
-              <input id="full_name" name="full_name" defaultValue={u?.full_name} className="input" />
-            </div>
-            <div>
-              <label className="label" htmlFor="phone">Phone</label>
-              <input id="phone" name="phone" defaultValue={u?.phone ?? ""} className="input" />
-            </div>
-            <div>
-              <label className="label" htmlFor="timezone">Time zone</label>
-              <input id="timezone" name="timezone" defaultValue={u?.timezone ?? ""} placeholder={tz} className="input" />
-            </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <SectionCard title="Your details">
+          <ActionForm action={saveProfile} className="space-y-5">
+            <Field>
+              <FieldLabel htmlFor="full_name">Name</FieldLabel>
+              <Input id="full_name" name="full_name" defaultValue={u?.full_name} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="phone">Phone</FieldLabel>
+              <Input id="phone" name="phone" defaultValue={u?.phone ?? ""} />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="timezone">Time zone</FieldLabel>
+              <Input id="timezone" name="timezone" defaultValue={u?.timezone ?? ""} placeholder={tz} />
+            </Field>
             <KeyValues items={[["Email", u?.email], ["Role", actor.roleName], ["Department", u?.department], ["Sign-in", u?.auth_source === "local" ? "Password" : u?.auth_source?.toUpperCase()]]} />
             <SubmitButton>Save</SubmitButton>
           </ActionForm>
-        </Card>
-        <div className="space-y-4">
-          <Card title="Sign-in security">
+        </SectionCard>
+        <div className="space-y-6">
+          <SectionCard title="Sign-in security">
             <div className="space-y-3 text-sm">
               {u?.auth_source === "local" && (
                 <p>
-                  <Link href="/account/password" className="btn">Change password</Link>
+                  <Button asChild variant="outline"><Link href="/account/password">Change password</Link></Button>
                 </p>
               )}
               <p>
@@ -87,30 +90,30 @@ export default async function ProfilePage() {
               {u?.mfa_enabled ? (
                 !actor.tenant.requireMfa && (
                   <ActionForm action={disableMfaAction} className="flex gap-2">
-                    {u.auth_source === "local" && <input type="password" name="current" placeholder="Your password" className="input" required />}
-                    <SubmitButton className="btn btn-danger">Turn off</SubmitButton>
+                    {u.auth_source === "local" && <Input type="password" name="current" placeholder="Your password" required />}
+                    <SubmitButton variant="destructive">Turn off</SubmitButton>
                   </ActionForm>
                 )
               ) : (
-                <Link href="/account/mfa" className="btn btn-primary">Set up two-step sign-in</Link>
+                <Button asChild><Link href="/account/mfa">Set up two-step sign-in</Link></Button>
               )}
             </div>
-          </Card>
-          <Card title={`Active sessions (${sessions.length})`} actions={sessions.length > 1 && <ActionForm action={signOutOthers}><SubmitButton className="btn btn-sm">Sign out others</SubmitButton></ActionForm>}>
+          </SectionCard>
+          <SectionCard title={`Active sessions (${sessions.length})`} actions={sessions.length > 1 && <ActionForm action={signOutOthers}><SubmitButton variant="outline" size="sm">Sign out others</SubmitButton></ActionForm>}>
             <ul className="space-y-2 text-sm">
               {sessions.map((s) => (
                 <li key={s.id} className="flex justify-between gap-2">
-                  <span className="truncate text-slate-600">
+                  <span className="truncate text-foreground/80">
                     {s.id === actor.sessionId && <strong>This device · </strong>}
                     {s.user_agent?.slice(0, 60) ?? "Unknown browser"} {s.ip ? `· ${s.ip}` : ""}
                   </span>
-                  <span className="shrink-0 text-xs text-slate-400">
+                  <span className="shrink-0 text-xs text-muted-foreground">
                     <When value={s.last_seen_at} timeZone={tz} />
                   </span>
                 </li>
               ))}
             </ul>
-          </Card>
+          </SectionCard>
         </div>
       </div>
     </>

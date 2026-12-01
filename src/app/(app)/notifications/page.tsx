@@ -3,8 +3,10 @@ import { revalidatePath } from "next/cache"
 import { requireActor } from "@/lib/auth/session"
 import { q, exec } from "@/lib/db"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { EmptyState, PageHeader, When } from "@/components/ui"
+import { cn, DataCard, EmptyState, initials, PageHeader, TableFooterBar, When } from "@/components/common"
 import { ok, type FormState } from "@/lib/actions"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Bell } from "lucide-react"
 
 export const metadata = { title: "Notifications" }
 
@@ -30,33 +32,47 @@ export default async function NotificationsPage() {
     <>
       <PageHeader
         title="Notifications"
+        description="Updates about your tickets, approvals and requests"
         actions={
           <ActionForm action={markAllRead}>
-            <SubmitButton className="btn">Mark all read</SubmitButton>
+            <SubmitButton variant="outline">Mark all read</SubmitButton>
           </ActionForm>
         }
       />
-      {rows.length === 0 ? (
-        <EmptyState title="No notifications yet" />
-      ) : (
-        <ul className="card divide-y divide-slate-100">
-          {rows.map((n) => (
-            <li key={n.id} className={`flex gap-3 px-4 py-3 text-sm ${n.is_read ? "" : "bg-blue-50/50"}`}>
-              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.is_read ? "bg-transparent" : "bg-brand"}`} />
-              <div className="min-w-0 flex-1">
-                <div>
-                  {n.actor_name && <span className="font-medium">{n.actor_name}: </span>}
-                  {n.link ? <Link href={n.link}>{n.title}</Link> : n.title}
+      <DataCard title="Latest" description="The last 100 notifications" footer={<TableFooterBar total={rows.length} entityName="notifications" />}>
+        {rows.length === 0 ? (
+          <EmptyState icon={Bell} title="No notifications yet">
+            Updates about your tickets and approvals appear here.
+          </EmptyState>
+        ) : (
+          <ul className="divide-y">
+            {rows.map((n) => (
+              <li key={n.id} className={cn("flex items-start gap-3 px-5 py-4 text-sm", !n.is_read && "bg-brand-50/60 dark:bg-brand-500/10")}>
+                <Avatar className="size-9">
+                  <AvatarFallback className="text-xs font-bold">{n.actor_name ? initials(n.actor_name) : <Bell className="size-4" aria-hidden />}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <p className="leading-snug">
+                    {n.actor_name && <span className="font-semibold">{n.actor_name}: </span>}
+                    {n.link ? (
+                      <Link href={n.link} prefetch={false} className="text-foreground">
+                        {n.title}
+                      </Link>
+                    ) : (
+                      n.title
+                    )}
+                  </p>
+                  {n.body && <p className="mt-0.5 truncate text-muted-foreground">{n.body}</p>}
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    <When value={n.created_at} timeZone={actor.tenant.timezone} />
+                  </p>
                 </div>
-                {n.body && <div className="truncate text-slate-500">{n.body}</div>}
-              </div>
-              <span className="shrink-0 text-xs text-slate-400">
-                <When value={n.created_at} timeZone={actor.tenant.timezone} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+                {!n.is_read && <span className="mt-2 size-2 shrink-0 rounded-full bg-brand-500" aria-label="Unread" />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </DataCard>
     </>
   )
 }

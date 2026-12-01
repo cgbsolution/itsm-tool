@@ -1,11 +1,39 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { config } from "@/lib/config"
 
 const POOLER = "postgresql://postgres.ref:p%40ss%2Fword@aws-1-region.pooler.supabase.com:5432/postgres"
 const LOCAL = "postgres://itsm:secret@localhost:5544/itsm"
 const CA = "sslrootcert=db/certs/supabase-prod-ca-2021.crt"
 
+beforeEach(() => {
+  vi.stubEnv("VERCEL", "")
+  vi.stubEnv("AWS_LAMBDA_FUNCTION_NAME", "")
+})
 afterEach(() => vi.unstubAllEnvs())
+
+describe("databaseUrl on serverless hosts", () => {
+  it("uses Supabase's transaction pooler, keeping the rest of the URL", () => {
+    vi.stubEnv("DATABASE_URL", `${POOLER}?sslmode=verify-full`)
+    vi.stubEnv("VERCEL", "1")
+    expect(config.databaseUrl()).toBe(`${POOLER.replace(":5432", ":6543")}?sslmode=verify-full&${CA}`)
+    vi.stubEnv("DATABASE_URL", `${POOLER}?sslrootcert=/etc/ssl/own.crt`)
+    expect(config.databaseUrl()).toBe(`${POOLER.replace(":5432", ":6543")}?sslrootcert=/etc/ssl/own.crt`)
+  })
+
+  it("keeps the session pooler on a normal server", () => {
+    vi.stubEnv("DATABASE_URL", POOLER)
+    expect(config.databaseUrl()).toContain(":5432/")
+  })
+
+  it("leaves direct connections and other databases alone", () => {
+    vi.stubEnv("VERCEL", "1")
+    vi.stubEnv("DATABASE_URL", LOCAL)
+    expect(config.databaseUrl()).toBe(LOCAL)
+    const direct = "postgresql://postgres:p@db.ref.supabase.co:5432/postgres"
+    vi.stubEnv("DATABASE_URL", direct)
+    expect(config.databaseUrl()).toBe(`${direct}?${CA}`)
+  })
+})
 
 describe("databaseUrl", () => {
   it("adds the bundled CA to Supabase URLs without changing the rest", () => {

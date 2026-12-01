@@ -3,7 +3,7 @@ import { requirePermission } from "@/lib/auth/session"
 import { AppError } from "@/lib/errors"
 import { getCustomField } from "@/lib/admin/fields"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Card, PageHeader } from "@/components/ui"
+import { PageHeader, SectionCard } from "@/components/common"
 import { ItsmTabs } from "../../tabs"
 import { FieldFields } from "../form"
 import { deleteFieldAction, updateFieldAction } from "../../actions"
@@ -24,20 +24,20 @@ export default async function FieldPage({ params }: { params: Promise<{ id: stri
     <>
       <PageHeader title={`Edit field: ${f.label}`} back={{ href: "/admin/itsm/fields", label: "Custom fields" }} />
       <ItsmTabs active="fields" />
-      <Card className="max-w-4xl">
-        <ActionForm action={updateFieldAction.bind(null, f.id)} className="space-y-3">
+      <SectionCard className="max-w-4xl">
+        <ActionForm action={updateFieldAction.bind(null, f.id)} className="space-y-5">
           <FieldFields field={f} />
           <SubmitButton>Save field</SubmitButton>
         </ActionForm>
-      </Card>
-      <Card title="Delete" className="mt-4 max-w-4xl">
-        <p className="mb-3 text-sm text-slate-500">
+      </SectionCard>
+      <SectionCard title="Delete" className="max-w-4xl">
+        <p className="mb-3 text-sm text-muted-foreground">
           Values already saved on tickets stay in the data but are no longer shown. Deactivating hides the field and keeps it for later.
         </p>
         <ActionForm action={deleteFieldAction.bind(null, f.id)} confirm={`Delete the field ${f.label}?`}>
-          <SubmitButton className="btn btn-danger">Delete field</SubmitButton>
+          <SubmitButton variant="destructive">Delete field</SubmitButton>
         </ActionForm>
-      </Card>
+      </SectionCard>
     </>
   )
 }

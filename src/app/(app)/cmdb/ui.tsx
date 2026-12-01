@@ -1,6 +1,8 @@
 /** CMDB view helpers (server components). */
 import type { ReactNode } from "react"
-import { Badge, Field, type Tone } from "@/components/ui"
+import { FormField, FormSelect, SectionCard, type Tone, ToneBadge } from "@/components/common"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import type { CiAttribute } from "@/lib/cmdb/classes"
 import { formatAttribute } from "@/lib/cmdb/attributes"
 import { warrantyState } from "@/lib/cmdb/values"
@@ -8,23 +10,24 @@ import { formatDate } from "@/lib/format"
 import {
   CI_CONDITIONS, CI_CRITICALITIES, CI_ENVIRONMENTS, CI_STATUSES, CI_STATUS_LABELS, FIELD_LABELS, type CiStatus,
 } from "@/lib/cmdb/vocab"
+import { Cpu, ListChecks, Tag, Users } from "lucide-react"
 
 const cap = (s: string) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase())
 
 export function CiStatusBadge({ status }: { status: string }) {
   const tone: Tone =
     status === "in_use" ? "green" : status === "in_stock" ? "blue" : status === "maintenance" ? "amber" : status === "disposed" ? "red" : status === "planned" ? "purple" : "gray"
-  return <Badge tone={tone}>{CI_STATUS_LABELS[status as CiStatus] ?? cap(status)}</Badge>
+  return <ToneBadge tone={tone}>{CI_STATUS_LABELS[status as CiStatus] ?? cap(status)}</ToneBadge>
 }
 
 export function WarrantyBadge({ expiry, today }: { expiry: string | null; today: string }) {
   const w = warrantyState(expiry, today)
-  if (w.state === "none") return <span className="text-xs text-slate-400">—</span>
+  if (w.state === "none") return <span className="text-xs text-muted-foreground">—</span>
   return (
     <span className="flex flex-wrap items-center gap-1.5 whitespace-nowrap">
-      <span className="text-xs text-slate-600">{formatDate(expiry)}</span>
-      {w.state === "expired" && <Badge tone="red">Expired</Badge>}
-      {w.state === "expiring" && <Badge tone="amber">{w.days === 0 ? "Ends today" : `${w.days} d left`}</Badge>}
+      <span className="text-xs text-foreground/80">{formatDate(expiry)}</span>
+      {w.state === "expired" && <ToneBadge tone="red">Expired</ToneBadge>}
+      {w.state === "expiring" && <ToneBadge tone="amber">{w.days === 0 ? "Ends today" : `${w.days} d left`}</ToneBadge>}
     </span>
   )
 }
@@ -49,13 +52,13 @@ export function ChangeList({ changes, schema }: { changes: Record<string, { from
   }
   const has = (x: unknown) => x !== null && x !== undefined
   return (
-    <ul className="mt-0.5 space-y-0.5 text-xs text-slate-600">
+    <ul className="mt-0.5 space-y-0.5 text-xs text-foreground/80">
       {entries.map(([k, c]) => (
         <li key={k} className="break-words">
-          <span className="text-slate-500">{labelFor(k, schema)}:</span>{" "}
+          <span className="text-muted-foreground">{labelFor(k, schema)}:</span>{" "}
           {has(c?.from) && <span className="line-through decoration-slate-300">{show(c.from, k)}</span>}
           {has(c?.from) && has(c?.to) && " → "}
-          {has(c?.to) ? <span>{show(c.to, k)}</span> : has(c?.from) ? <span className="text-slate-400"> ({k === "relationship" ? "removed" : "cleared"})</span> : "—"}
+          {has(c?.to) ? <span>{show(c.to, k)}</span> : has(c?.from) ? <span className="text-muted-foreground"> ({k === "relationship" ? "removed" : "cleared"})</span> : "—"}
         </li>
       ))}
     </ul>
@@ -64,9 +67,9 @@ export function ChangeList({ changes, schema }: { changes: Record<string, { from
 
 /** Inputs for a class's attribute schema, named attr.<key>. */
 export function AttributeInputs({ schema, values }: { schema: CiAttribute[]; values?: Record<string, unknown> }) {
-  if (!schema.length) return <p className="text-sm text-slate-500">This class has no attributes.</p>
+  if (!schema.length) return <p className="text-sm text-muted-foreground">This class has no attributes.</p>
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-5 sm:grid-cols-2">
       {schema.map((a) => {
         const name = `attr.${a.key}`
         const id = `attr-${a.key}`
@@ -74,38 +77,38 @@ export function AttributeInputs({ schema, values }: { schema: CiAttribute[]; val
         let control: ReactNode
         switch (a.type) {
           case "number":
-            control = <input id={id} name={name} type="number" step="any" className="input" required={a.required} defaultValue={typeof v === "number" ? v : v ? String(v) : ""} />
+            control = <Input id={id} name={name} type="number" step="any" required={a.required} defaultValue={typeof v === "number" ? v : v ? String(v) : ""} />
             break
           case "date":
-            control = <input id={id} name={name} type="date" className="input" required={a.required} defaultValue={typeof v === "string" ? v : ""} />
+            control = <Input id={id} name={name} type="date" required={a.required} defaultValue={typeof v === "string" ? v : ""} />
             break
           case "boolean":
             control = (
-              <select id={id} name={name} className="input" required={a.required} defaultValue={v === true ? "yes" : v === false ? "no" : ""}>
+              <FormSelect id={id} name={name} required={a.required} defaultValue={v === true ? "yes" : v === false ? "no" : ""}>
                 <option value="">—</option>
                 <option value="yes">Yes</option>
                 <option value="no">No</option>
-              </select>
+              </FormSelect>
             )
             break
           case "select":
             control = (
-              <select id={id} name={name} className="input" required={a.required} defaultValue={typeof v === "string" ? v : ""}>
+              <FormSelect id={id} name={name} required={a.required} defaultValue={typeof v === "string" ? v : ""}>
                 <option value="">—</option>
                 {(a.options ?? []).map((o) => (
                   <option key={o} value={o}>{o}</option>
                 ))}
                 {typeof v === "string" && v && !(a.options ?? []).includes(v) && <option value={v}>{v} (not an option any more)</option>}
-              </select>
+              </FormSelect>
             )
             break
           default:
-            control = <input id={id} name={name} className="input" maxLength={2000} required={a.required} defaultValue={v === undefined || v === null ? "" : String(v)} />
+            control = <Input id={id} name={name} maxLength={2000} required={a.required} defaultValue={v === undefined || v === null ? "" : String(v)} />
         }
         return (
-          <Field key={a.key} label={a.label} htmlFor={id} required={a.required}>
+          <FormField key={a.key} label={a.label} htmlFor={id} required={a.required}>
             {control}
-          </Field>
+          </FormField>
         )
       })}
     </div>
@@ -140,22 +143,22 @@ type Option = { id: string; name: string }
 
 function Select({ id, label, options, value, empty = "—" }: { id: string; label: string; options: { value: string; label: string }[]; value?: string | null; empty?: string }) {
   return (
-    <Field label={label} htmlFor={id}>
-      <select id={id} name={id} className="input" defaultValue={value ?? ""}>
+    <FormField label={label} htmlFor={id}>
+      <FormSelect id={id} name={id} defaultValue={value ?? ""}>
         <option value="">{empty}</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
-      </select>
-    </Field>
+      </FormSelect>
+    </FormField>
   )
 }
 
 function Text({ id, label, value, max = 200, hint, required }: { id: string; label: string; value?: string | null; max?: number; hint?: string; required?: boolean }) {
   return (
-    <Field label={label} htmlFor={id} hint={hint} required={required}>
-      <input id={id} name={id} className="input" maxLength={max} required={required} defaultValue={value ?? ""} />
-    </Field>
+    <FormField label={label} htmlFor={id} hint={hint} required={required}>
+      <Input id={id} name={id} maxLength={max} required={required} defaultValue={value ?? ""} />
+    </FormField>
   )
 }
 
@@ -175,29 +178,28 @@ export function CiFields({
 }) {
   const opts = (list: readonly string[]) => list.map((v) => ({ value: v, label: cap(v) }))
   return (
-    <div className="space-y-4">
-      <section className="card card-body space-y-3">
-        <div className="grid gap-3 sm:grid-cols-[14rem_1fr]">
+    <div className="space-y-6">
+      <SectionCard icon={Tag} title="Identity" description="How this item is named and what state it is in." bodyClassName="space-y-5">
+        <div className="grid gap-5 sm:grid-cols-[14rem_1fr]">
           <Text id="ciCode" label="CI code" value={defaults.ci_code} max={64} required hint="Unique in your organisation, e.g. LAP-0042" />
           <Text id="name" label="Name" value={defaults.name} required />
         </div>
-        <div className="grid gap-3 sm:grid-cols-4">
-          <Field label="Status" htmlFor="status" required>
-            <select id="status" name="status" className="input" defaultValue={defaults.status ?? "in_use"}>
+        <div className="grid gap-5 sm:grid-cols-4">
+          <FormField label="Status" htmlFor="status" required>
+            <FormSelect id="status" name="status" defaultValue={defaults.status ?? "in_use"}>
               {CI_STATUSES.map((s) => (
                 <option key={s} value={s}>{CI_STATUS_LABELS[s]}</option>
               ))}
-            </select>
-          </Field>
+            </FormSelect>
+          </FormField>
           <Select id="condition" label="Condition" options={opts(CI_CONDITIONS)} value={defaults.condition} />
           <Select id="environment" label="Environment" options={opts(CI_ENVIRONMENTS)} value={defaults.environment} />
           <Select id="criticality" label="Criticality" options={opts(CI_CRITICALITIES)} value={defaults.criticality} />
         </div>
-      </section>
+      </SectionCard>
 
-      <section className="card card-body space-y-3">
-        <h2 className="text-sm">Ownership</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
+      <SectionCard icon={Users} tone="violet" title="Ownership" description="Who uses and supports it, and where it is." bodyClassName="space-y-5">
+        <div className="grid gap-5 sm:grid-cols-3">
           <Select
             id="ownerId"
             label="Owner (person using it)"
@@ -208,43 +210,41 @@ export function CiFields({
           <Select id="supportGroupId" label="Support group" options={groups.map((g) => ({ value: g.id, label: g.name }))} value={defaults.support_group_id} />
           <Select id="organizationId" label="Organisation" options={organizations.map((o) => ({ value: o.id, label: o.name }))} value={defaults.organization_id} />
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-3">
           <Text id="location" label="Location" value={defaults.location} />
           <Text id="room" label="Room" value={defaults.room} max={100} />
           <Text id="department" label="Department" value={defaults.department} />
         </div>
-      </section>
+      </SectionCard>
 
-      <section className="card card-body space-y-3">
-        <h2 className="text-sm">Hardware and purchase</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
+      <SectionCard icon={Cpu} tone="amber" title="Hardware and purchase" bodyClassName="space-y-5">
+        <div className="grid gap-5 sm:grid-cols-3">
           <Text id="manufacturer" label="Manufacturer" value={defaults.manufacturer} />
           <Text id="model" label="Model" value={defaults.model} />
           <Text id="serialNo" label="Serial number" value={defaults.serial_no} max={120} />
         </div>
-        <div className="grid gap-3 sm:grid-cols-4">
-          <Field label="Purchase date" htmlFor="purchaseDate">
-            <input id="purchaseDate" name="purchaseDate" type="date" className="input" defaultValue={defaults.purchase_date ?? ""} />
-          </Field>
-          <Field label="Warranty (years)" htmlFor="warrantyYears">
-            <input id="warrantyYears" name="warrantyYears" type="number" min={0} max={50} step={1} className="input" defaultValue={defaults.warranty_years ?? ""} />
-          </Field>
-          <Field label="Warranty expiry" htmlFor="warrantyExpiry" hint="Left empty, it is worked out from the purchase date and years.">
-            <input id="warrantyExpiry" name="warrantyExpiry" type="date" className="input" defaultValue={defaults.warranty_expiry ?? ""} />
-          </Field>
-          <Field label="Cost" htmlFor="cost">
-            <input id="cost" name="cost" type="number" min={0} step="0.01" className="input" defaultValue={defaults.cost ?? ""} />
-          </Field>
+        <div className="grid gap-5 sm:grid-cols-4">
+          <FormField label="Purchase date" htmlFor="purchaseDate">
+            <Input id="purchaseDate" name="purchaseDate" type="date" defaultValue={defaults.purchase_date ?? ""} />
+          </FormField>
+          <FormField label="Warranty (years)" htmlFor="warrantyYears">
+            <Input id="warrantyYears" name="warrantyYears" type="number" min={0} max={50} step={1} defaultValue={defaults.warranty_years ?? ""} />
+          </FormField>
+          <FormField label="Warranty expiry" htmlFor="warrantyExpiry" hint="Left empty, it is worked out from the purchase date and years.">
+            <Input id="warrantyExpiry" name="warrantyExpiry" type="date" defaultValue={defaults.warranty_expiry ?? ""} />
+          </FormField>
+          <FormField label="Cost" htmlFor="cost">
+            <Input id="cost" name="cost" type="number" min={0} step="0.01" defaultValue={defaults.cost ?? ""} />
+          </FormField>
         </div>
-        <Field label="Notes" htmlFor="notes">
-          <textarea id="notes" name="notes" rows={3} maxLength={10_000} className="input" defaultValue={defaults.notes ?? ""} />
-        </Field>
-      </section>
+        <FormField label="Notes" htmlFor="notes">
+          <Textarea id="notes" name="notes" rows={3} maxLength={10_000} defaultValue={defaults.notes ?? ""} />
+        </FormField>
+      </SectionCard>
 
-      <section className="card card-body space-y-3">
-        <h2 className="text-sm">Attributes</h2>
+      <SectionCard icon={ListChecks} tone="green" title="Attributes" bodyClassName="space-y-5">
         <AttributeInputs schema={schema} values={defaults.attributes} />
-      </section>
+      </SectionCard>
     </div>
   )
 }

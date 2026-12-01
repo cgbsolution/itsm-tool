@@ -1,7 +1,8 @@
 import { requirePermission } from "@/lib/auth/session"
 import { getLicenseView } from "@/lib/sysadmin/license"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, KeyValues, PageHeader, type Tone } from "@/components/ui"
+import { KeyValues, PageHeader, SectionCard, type Tone, ToneBadge } from "@/components/common"
+import { Textarea } from "@/components/ui/textarea"
 import { formatDate, formatDateTime } from "@/lib/format"
 import { installLicenseAction, removeLicenseAction } from "./actions"
 
@@ -30,15 +31,15 @@ export default async function LicensePage() {
   const over = v.status.maxDevices > 0 && v.devicesUsed > v.status.maxDevices
   return (
     <>
-      <PageHeader title="Licence" subtitle="The licence covers this whole installation (all tenants)" back={{ href: "/admin", label: "Administration" }} />
+      <PageHeader title="Licence" description="The licence covers this whole installation (all tenants)" back={{ href: "/admin", label: "Administration" }} />
       {v.status.banner && (
-        <div className={`mb-4 rounded-md px-4 py-2 text-sm ring-1 ${v.status.level === "error" ? "bg-red-50 text-red-800 ring-red-200" : "bg-amber-50 text-amber-900 ring-amber-200"}`}>{v.status.banner}</div>
+        <div className={`mb-4 rounded-md px-4 py-2 text-sm ring-1 ${v.status.level === "error" ? "bg-red-50 dark:bg-red-500/15 text-red-800 dark:text-red-300 ring-red-200 dark:ring-red-500/30" : "bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-300 ring-amber-200 dark:ring-amber-500/30"}`}>{v.status.banner}</div>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Status">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <SectionCard title="Status">
           <KeyValues
             items={[
-              ["Mode", <Badge key="m" tone={mode.tone}>{mode.label}</Badge>],
+              ["Mode", <ToneBadge key="m" tone={mode.tone}>{mode.label}</ToneBadge>],
               ["Licensee", p?.licensee ?? "—"],
               ["Licence ID", p?.license_id ? <code key="id" className="text-xs">{p.license_id}</code> : "—"],
               ["Issued", p?.issued_at ? formatDate(p.issued_at, tz) : "—"],
@@ -46,7 +47,7 @@ export default async function LicensePage() {
               ["Modules", p?.modules?.length ? p.modules.join(", ") : "—"],
               [
                 "Managed devices",
-                <span key="d" className={over ? "font-medium text-red-700" : undefined}>
+                <span key="d" className={over ? "font-medium text-red-700 dark:text-red-300" : undefined}>
                   {v.devicesUsed} of {v.status.maxDevices === 0 ? "0 (no new enrolments)" : v.status.maxDevices}
                 </span>,
               ],
@@ -56,21 +57,21 @@ export default async function LicensePage() {
           />
           {v.installedAt && (
             <ActionForm action={removeLicenseAction} confirm="Remove the licence? The installation falls back to evaluation limits." className="mt-4">
-              <SubmitButton className="btn btn-danger btn-sm">Remove licence</SubmitButton>
+              <SubmitButton variant="destructive" size="sm">Remove licence</SubmitButton>
             </ActionForm>
           )}
-        </Card>
+        </SectionCard>
 
-        <Card title="Install a licence">
-          <ActionForm action={installLicenseAction} className="space-y-3" resetOnSuccess>
-            <textarea name="license" required rows={6} maxLength={20_000} className="input font-mono text-xs" placeholder="ITSM-LICENSE-V1.…" spellCheck={false} />
-            <p className="hint">Paste the whole licence text from the vendor. It is checked on this server; nothing is sent anywhere.</p>
+        <SectionCard title="Install a licence">
+          <ActionForm action={installLicenseAction} className="space-y-5" resetOnSuccess>
+            <Textarea name="license" required rows={6} maxLength={20_000} className="font-mono text-xs" placeholder="ITSM-LICENSE-V1.…" spellCheck={false} />
+            <p className="mt-1.5 text-xs text-muted-foreground">Paste the whole licence text from the vendor. It is checked on this server; nothing is sent anywhere.</p>
             <SubmitButton pendingText="Checking…">Install licence</SubmitButton>
           </ActionForm>
-        </Card>
+        </SectionCard>
 
-        <Card title="How licensing works" className="lg:col-span-2">
-          <div className="space-y-2 text-sm text-slate-600">
+        <SectionCard title="How licensing works" className="lg:col-span-2">
+          <div className="space-y-2 text-sm text-foreground/80">
             <p>
               A licence is a text block signed by the vendor with an Ed25519 private key. This server verifies it offline with the vendor&apos;s public key,
               so it works without internet access. Without a valid licence the installation runs in evaluation mode with a device limit; an expired licence
@@ -85,7 +86,7 @@ export default async function LicensePage() {
               <code>npm run license:issue</code>, keeping the private key off customer servers.
             </p>
           </div>
-        </Card>
+        </SectionCard>
       </div>
     </>
   )

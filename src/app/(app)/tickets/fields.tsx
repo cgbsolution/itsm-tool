@@ -1,65 +1,72 @@
 /** Ticket form fields shared by the new and edit pages (server component). */
 import { CategoryPicker, PriorityPicker } from "@/components/client"
-import { Field } from "@/components/ui"
+import { FormField, FormSelect, SectionCard } from "@/components/common"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import type { ItsmConfig, CustomFieldRow } from "@/lib/itsm/config"
 import { CHANGE_TYPES, CHANGE_TYPE_LABELS, RISKS, type TicketType } from "@/lib/itsm/vocab"
 import { toLocalInput } from "@/lib/validate"
+import { CalendarClock, ClipboardList, Stethoscope } from "lucide-react"
 
 export function CustomFieldInputs({ fields, values }: { fields: CustomFieldRow[]; values?: Record<string, unknown> }) {
   if (!fields.length) return null
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-5 sm:grid-cols-2">
       {fields.map((f) => {
         const name = `custom.${f.key}`
         const v = values?.[f.key]
-        const common = { id: name, name, required: f.required && f.field_type !== "checkbox", className: "input" }
+        const common = { id: name, name, required: f.required && f.field_type !== "checkbox" }
         let control
         switch (f.field_type) {
           case "textarea":
-            control = <textarea {...common} defaultValue={(v as string) ?? ""} rows={3} />
+            control = <Textarea {...common} defaultValue={(v as string) ?? ""} rows={3} />
             break
           case "number":
-            control = <input {...common} type="number" step="any" defaultValue={(v as number) ?? ""} />
+            control = <Input {...common} type="number" step="any" defaultValue={(v as number) ?? ""} />
             break
           case "date":
-            control = <input {...common} type="date" defaultValue={(v as string) ?? ""} />
+            control = <Input {...common} type="date" defaultValue={(v as string) ?? ""} />
             break
           case "email":
-            control = <input {...common} type="email" defaultValue={(v as string) ?? ""} />
+            control = <Input {...common} type="email" defaultValue={(v as string) ?? ""} />
             break
           case "select":
             control = (
-              <select {...common} defaultValue={(v as string) ?? ""}>
+              <FormSelect {...common} defaultValue={(v as string) ?? ""}>
                 <option value="">—</option>
                 {f.options.map((o) => (
                   <option key={o}>{o}</option>
                 ))}
-              </select>
+              </FormSelect>
             )
             break
           case "multiselect":
             control = (
-              <select {...common} name={`${name}[]`} multiple defaultValue={(v as string[]) ?? []} className="input h-24">
+              <div id={name} role="group" aria-label={f.label} className="grid max-h-48 gap-2.5 overflow-y-auto rounded-lg border bg-card p-3">
                 {f.options.map((o) => (
-                  <option key={o}>{o}</option>
+                  <Label key={o} className="font-normal">
+                    <Checkbox name={`${name}[]`} value={o} defaultChecked={((v as string[]) ?? []).includes(o)} /> {o}
+                  </Label>
                 ))}
-              </select>
+              </div>
             )
             break
           case "checkbox":
             control = (
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name={name} defaultChecked={!!v} /> {f.help_text ?? "Yes"}
-              </label>
+              <Label className="font-normal">
+                <Checkbox name={name} defaultChecked={!!v} /> {f.help_text ?? "Yes"}
+              </Label>
             )
             break
           default:
-            control = <input {...common} defaultValue={(v as string) ?? ""} />
+            control = <Input {...common} defaultValue={(v as string) ?? ""} />
         }
         return (
-          <Field key={f.id} label={f.label} htmlFor={name} hint={f.field_type === "checkbox" ? undefined : f.help_text} required={f.required}>
+          <FormField key={f.id} label={f.label} htmlFor={name} hint={f.field_type === "checkbox" ? undefined : f.help_text} required={f.required}>
             {control}
-          </Field>
+          </FormField>
         )
       })}
     </div>
@@ -90,6 +97,14 @@ export type FieldDefaults = Partial<{
   known_error: boolean
 }>
 
+const DETAILS_HINT: Record<TicketType, string> = {
+  incident: "Tell us what’s going on, so it reaches the right person.",
+  service_request: "Tell us what you need and when.",
+  problem: "The underlying issue behind one or more incidents.",
+  change: "What will change, and why.",
+}
+
+/** One card per topic. The page puts them in a column. */
 export function TicketFields({
   type,
   config,
@@ -109,103 +124,114 @@ export function TicketFields({
 }) {
   const fields = config.customFields.filter((f) => !f.ticket_types || f.ticket_types.includes(type))
   return (
-    <div className="space-y-4">
-      <Field label="Subject" htmlFor="subject" required>
-        <input id="subject" name="subject" required minLength={3} maxLength={300} defaultValue={defaults.subject ?? ""} className="input" />
-      </Field>
-      <Field label={type === "change" ? "Description and scope" : "Description"} htmlFor="description" hint={type === "incident" && !editing ? "What happened, what you expected, any error messages." : undefined}>
-        <textarea id="description" name="description" rows={6} defaultValue={defaults.description ?? ""} className="input" />
-      </Field>
-      <CategoryPicker categories={config.categories} type={type} defaultValue={defaults.category_id} />
-      <PriorityPicker
-        matrix={config.matrix}
-        defaultImpact={defaults.impact}
-        defaultUrgency={defaults.urgency}
-        defaultPriority={editing ? defaults.priority : undefined}
-        allowOverride={staff}
-      />
-      {type !== "change" && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Contact (phone or extension)" htmlFor="contact">
-            <input id="contact" name="contact" maxLength={200} defaultValue={defaults.contact ?? ""} className="input" />
-          </Field>
-          <Field label="Location" htmlFor="location">
-            <input id="location" name="location" maxLength={200} defaultValue={defaults.location ?? ""} className="input" />
-          </Field>
-        </div>
-      )}
+    <>
+      <SectionCard icon={ClipboardList} tone="violet" title={type === "change" ? "Change details" : "Issue details"} description={DETAILS_HINT[type]} bodyClassName="space-y-5">
+        <FormField label="Subject" htmlFor="subject" required>
+          <Input id="subject" name="subject" required minLength={3} maxLength={300} defaultValue={defaults.subject ?? ""} placeholder="Short summary" />
+        </FormField>
+        <FormField label={type === "change" ? "Description and scope" : "Description"} htmlFor="description">
+          <Textarea
+            id="description"
+            name="description"
+            rows={6}
+            className="min-h-32"
+            defaultValue={defaults.description ?? ""}
+            placeholder={type === "incident" ? "What happened, what you expected, and any error messages…" : undefined}
+          />
+        </FormField>
+        <CategoryPicker categories={config.categories} type={type} defaultValue={defaults.category_id} />
+        <PriorityPicker
+          matrix={config.matrix}
+          defaultImpact={defaults.impact}
+          defaultUrgency={defaults.urgency}
+          defaultPriority={editing ? defaults.priority : undefined}
+          allowOverride={staff}
+        />
+        {type !== "change" && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <FormField label="Contact" htmlFor="contact">
+              <Input id="contact" name="contact" maxLength={200} defaultValue={defaults.contact ?? ""} placeholder="Phone or extension" />
+            </FormField>
+            <FormField label="Location" htmlFor="location">
+              <Input id="location" name="location" maxLength={200} defaultValue={defaults.location ?? ""} placeholder="Office, floor or desk" />
+            </FormField>
+          </div>
+        )}
+        <CustomFieldInputs fields={fields} values={defaults.custom} />
+      </SectionCard>
 
       {type === "problem" && (
-        <div className="grid gap-3">
-          <Field label="Workaround" htmlFor="workaround" hint="How affected users can carry on until the root cause is fixed.">
-            <textarea id="workaround" name="workaround" rows={3} defaultValue={defaults.workaround ?? ""} className="input" />
-          </Field>
+        <SectionCard icon={Stethoscope} tone="amber" title="Problem details" description="What is known so far about the cause." bodyClassName="space-y-5">
+          <FormField label="Workaround" htmlFor="workaround" hint="How affected people can carry on until the root cause is fixed.">
+            <Textarea id="workaround" name="workaround" rows={3} className="min-h-24" defaultValue={defaults.workaround ?? ""} />
+          </FormField>
           {editing && (
             <>
-              <Field label="Root cause" htmlFor="rootCause">
-                <textarea id="rootCause" name="rootCause" rows={3} defaultValue={defaults.root_cause ?? ""} className="input" />
-              </Field>
-              <label className="flex items-center gap-2 text-sm">
+              <FormField label="Root cause" htmlFor="rootCause">
+                <Textarea id="rootCause" name="rootCause" rows={3} className="min-h-24" defaultValue={defaults.root_cause ?? ""} />
+              </FormField>
+              <div>
                 <input type="hidden" name="knownError" value="false" />
-                <input type="checkbox" name="knownError" value="true" defaultChecked={!!defaults.known_error} /> Known error (published workaround)
-              </label>
+                <Label className="font-normal">
+                  <Checkbox name="knownError" value="true" defaultChecked={!!defaults.known_error} /> Known error (published workaround)
+                </Label>
+              </div>
             </>
           )}
-        </div>
+        </SectionCard>
       )}
 
       {type === "change" && (
-        <fieldset className="space-y-3 rounded-md border border-slate-200 p-3">
-          <legend className="px-1 text-sm font-medium text-slate-700">Change plan</legend>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Change type" htmlFor="changeType">
-              <select id="changeType" name="changeType" defaultValue={defaults.change_type ?? "normal"} className="input">
+        <SectionCard icon={CalendarClock} tone="amber" title="Change plan" description="Type, risk, schedule, and how to roll it out or back." bodyClassName="space-y-5">
+          <div className="grid gap-5 sm:grid-cols-3">
+            <FormField label="Change type" htmlFor="changeType">
+              <FormSelect id="changeType" name="changeType" defaultValue={defaults.change_type ?? "normal"}>
                 {CHANGE_TYPES.map((c) => (
                   <option key={c} value={c}>{CHANGE_TYPE_LABELS[c]}</option>
                 ))}
-              </select>
-            </Field>
-            <Field label="Risk" htmlFor="risk">
-              <select id="risk" name="risk" defaultValue={defaults.risk ?? ""} className="input">
-                <option value="">—</option>
+              </FormSelect>
+            </FormField>
+            <FormField label="Risk" htmlFor="risk">
+              <FormSelect id="risk" name="risk" defaultValue={defaults.risk ?? ""}>
+                <option value="">Not set</option>
                 {RISKS.map((r) => (
                   <option key={r} value={r}>{r[0].toUpperCase() + r.slice(1)}</option>
                 ))}
-              </select>
-            </Field>
-            <Field label="Approval board" htmlFor="cabGroupId">
-              <select id="cabGroupId" name="cabGroupId" defaultValue={defaults.cab_group_id ?? ""} className="input">
+              </FormSelect>
+            </FormField>
+            <FormField label="Approval board" htmlFor="cabGroupId">
+              <FormSelect id="cabGroupId" name="cabGroupId" defaultValue={defaults.cab_group_id ?? ""}>
                 <option value="">Default CAB</option>
                 {cabGroups.map((g) => (
                   <option key={g.id} value={g.id}>{g.name}</option>
                 ))}
-              </select>
-            </Field>
+              </FormSelect>
+            </FormField>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Planned start" htmlFor="plannedStart" hint={`Time zone: ${timeZone}`}>
-              <input id="plannedStart" name="plannedStart" type="datetime-local" defaultValue={toLocalInput(defaults.planned_start, timeZone)} className="input" />
-            </Field>
-            <Field label="Planned end" htmlFor="plannedEnd">
-              <input id="plannedEnd" name="plannedEnd" type="datetime-local" defaultValue={toLocalInput(defaults.planned_end, timeZone)} className="input" />
-            </Field>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <FormField label="Planned start" htmlFor="plannedStart" hint={`Time zone: ${timeZone}`}>
+              <Input id="plannedStart" name="plannedStart" type="datetime-local" defaultValue={toLocalInput(defaults.planned_start, timeZone)} />
+            </FormField>
+            <FormField label="Planned end" htmlFor="plannedEnd">
+              <Input id="plannedEnd" name="plannedEnd" type="datetime-local" defaultValue={toLocalInput(defaults.planned_end, timeZone)} />
+            </FormField>
           </div>
-          <Field label="Reason for the change" htmlFor="justification">
-            <textarea id="justification" name="justification" rows={2} defaultValue={defaults.justification ?? ""} className="input" />
-          </Field>
-          <Field label="Implementation plan" htmlFor="implementationPlan" required={false}>
-            <textarea id="implementationPlan" name="implementationPlan" rows={4} defaultValue={defaults.implementation_plan ?? ""} className="input" />
-          </Field>
-          <Field label="Back-out plan" htmlFor="backoutPlan">
-            <textarea id="backoutPlan" name="backoutPlan" rows={3} defaultValue={defaults.backout_plan ?? ""} className="input" />
-          </Field>
-          <Field label="Test plan" htmlFor="testPlan">
-            <textarea id="testPlan" name="testPlan" rows={2} defaultValue={defaults.test_plan ?? ""} className="input" />
-          </Field>
-        </fieldset>
+          <FormField label="Reason for the change" htmlFor="justification">
+            <Textarea id="justification" name="justification" rows={2} defaultValue={defaults.justification ?? ""} />
+          </FormField>
+          <FormField label="Implementation plan" htmlFor="implementationPlan">
+            <Textarea id="implementationPlan" name="implementationPlan" rows={4} className="min-h-24" defaultValue={defaults.implementation_plan ?? ""} placeholder="Steps to carry out the change" />
+          </FormField>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <FormField label="Back-out plan" htmlFor="backoutPlan">
+              <Textarea id="backoutPlan" name="backoutPlan" rows={3} className="min-h-24" defaultValue={defaults.backout_plan ?? ""} placeholder="How to undo it if it goes wrong" />
+            </FormField>
+            <FormField label="Test plan" htmlFor="testPlan">
+              <Textarea id="testPlan" name="testPlan" rows={3} className="min-h-24" defaultValue={defaults.test_plan ?? ""} />
+            </FormField>
+          </div>
+        </SectionCard>
       )}
-
-      <CustomFieldInputs fields={fields} values={defaults.custom} />
-    </div>
+    </>
   )
 }

@@ -2,8 +2,11 @@ import Link from "next/link"
 import { requirePermission } from "@/lib/auth/session"
 import { listOrganizations } from "@/lib/admin/organizations"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, EmptyState, Field, PageHeader } from "@/components/ui"
+import { DataCard, EmptyState, FormField, FormSelect, PageHeader, SectionCard, TableFooterBar, ToneBadge } from "@/components/common"
+import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { createOrganizationAction } from "./actions"
+import { FilterBar, SearchField } from "@/components/common/filter-bar"
 
 export const metadata = { title: "Organisations" }
 
@@ -15,67 +18,71 @@ export default async function OrganizationsPage({ searchParams }: { searchParams
     <>
       <PageHeader
         title="Organisations"
-        subtitle="Client companies inside this tenant. A label on people, tickets and CIs, not an access boundary."
+        description="Client companies inside this tenant. A label on people, tickets and CIs, not an access boundary."
         back={{ href: "/admin", label: "Administration" }}
       />
-      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
+      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div>
-          <form method="get" className="card mb-4 flex gap-2 p-3">
-            <input name="q" defaultValue={sp.q} placeholder="Name or domain…" className="input" aria-label="Search" />
-            <button className="btn btn-primary">Search</button>
-          </form>
-          {orgs.length === 0 ? (
-            <EmptyState title={sp.q ? "No organisations match" : "No organisations yet"}>{sp.q ? undefined : "Add the first one with the form."}</EmptyState>
-          ) : (
-            <div className="card overflow-x-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Domain</th>
-                    <th>People</th>
-                    <th>Tickets</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
+          <DataCard
+            title="Client companies"
+            toolbar={
+              <FilterBar>
+                <SearchField defaultValue={sp.q} placeholder="Name or domain…" />
+              </FilterBar>
+            }
+            footer={<TableFooterBar total={orgs.length} entityName="organisations" />}
+          >
+            {orgs.length === 0 ? (
+              <EmptyState title={sp.q ? "No organisations match" : "No organisations yet"}>{sp.q ? undefined : "Add the first one with the form."}</EmptyState>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Domain</TableHead>
+                    <TableHead>People</TableHead>
+                    <TableHead>Tickets</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {orgs.map((o) => (
-                    <tr key={o.id}>
-                      <td>
+                    <TableRow key={o.id}>
+                      <TableCell>
                         <Link href={`/admin/organizations/${o.id}`} className="font-medium">
                           {o.name}
                         </Link>
-                      </td>
-                      <td className="text-slate-600">{o.domain ?? "—"}</td>
-                      <td>
+                      </TableCell>
+                      <TableCell className="text-foreground/80">{o.domain ?? "—"}</TableCell>
+                      <TableCell>
                         <Link href={`/admin/users?org=${o.id}`}>{o.user_count}</Link>
-                      </td>
-                      <td>{o.ticket_count}</td>
-                      <td>{o.status === "active" ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</td>
-                    </tr>
+                      </TableCell>
+                      <TableCell>{o.ticket_count}</TableCell>
+                      <TableCell>{o.status === "active" ? <ToneBadge tone="green">Active</ToneBadge> : <ToneBadge>Inactive</ToneBadge>}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                </TableBody>
+              </Table>
+            )}
+          </DataCard>
         </div>
-        <Card title="Add organisation">
-          <ActionForm action={createOrganizationAction} className="space-y-3" resetOnSuccess>
-            <Field label="Name" htmlFor="name" required>
-              <input id="name" name="name" className="input" required maxLength={200} />
-            </Field>
-            <Field label="Email domain" htmlFor="domain" hint="For example example.com">
-              <input id="domain" name="domain" className="input" maxLength={253} />
-            </Field>
-            <Field label="Status" htmlFor="status">
-              <select id="status" name="status" className="input" defaultValue="active">
+        <SectionCard title="Add organisation">
+          <ActionForm action={createOrganizationAction} className="space-y-5" resetOnSuccess>
+            <FormField label="Name" htmlFor="name" required>
+              <Input id="name" name="name" required maxLength={200} />
+            </FormField>
+            <FormField label="Email domain" htmlFor="domain" hint="For example example.com">
+              <Input id="domain" name="domain" maxLength={253} />
+            </FormField>
+            <FormField label="Status" htmlFor="status">
+              <FormSelect id="status" name="status" defaultValue="active">
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
-              </select>
-            </Field>
+              </FormSelect>
+            </FormField>
             <SubmitButton>Add</SubmitButton>
           </ActionForm>
-        </Card>
+        </SectionCard>
       </div>
     </>
   )

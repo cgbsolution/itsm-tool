@@ -1,55 +1,59 @@
 /** Inputs for a catalog item's request form (server component). Field names are "f.<key>". */
-import { Field } from "@/components/ui"
-import type { FormField } from "@/lib/catalog/forms"
+import { FormField, FormSelect } from "@/components/common"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import type { FormField as RequestField } from "@/lib/catalog/forms"
 
-function Control({ f }: { f: FormField }) {
+function Control({ f }: { f: RequestField }) {
   const name = `f.${f.key}`
   const id = `f-${f.key}`
-  const common = { id, name, required: f.required, className: "input", "aria-describedby": f.help ? `${id}-help` : undefined }
+  const common = { id, name, required: f.required, "aria-describedby": f.help ? `${id}-help` : undefined }
   switch (f.type) {
     case "textarea":
-      return <textarea {...common} rows={4} maxLength={10_000} />
+      return <Textarea {...common} rows={4} maxLength={10_000} />
     case "number":
-      return <input {...common} type="number" step="any" inputMode="decimal" />
+      return <Input {...common} type="number" step="any" inputMode="decimal" />
     case "date":
-      return <input {...common} type="date" min="1900-01-01" max="2200-12-31" />
+      return <Input {...common} type="date" min="1900-01-01" max="2200-12-31" />
     case "email":
-      return <input {...common} type="email" maxLength={320} autoComplete="email" />
+      return <Input {...common} type="email" maxLength={320} autoComplete="email" />
     case "select":
       return (
-        <select {...common} defaultValue="">
+        <FormSelect {...common} defaultValue="">
           <option value="">— Choose —</option>
           {f.options.map((o) => (
             <option key={o} value={o}>
               {o}
             </option>
           ))}
-        </select>
+        </FormSelect>
       )
     default:
-      return <input {...common} type="text" maxLength={500} />
+      return <Input {...common} type="text" maxLength={500} />
   }
 }
 
-export function RequestFields({ fields }: { fields: FormField[] }) {
+export function RequestFields({ fields }: { fields: RequestField[] }) {
   return (
     <div className="space-y-4">
       {fields.map((f) => {
         const help = f.help ? (
-          <p className="hint" id={`f-${f.key}-help`}>
+          <p className="mt-1.5 text-xs text-muted-foreground" id={`f-${f.key}-help`}>
             {f.help}
           </p>
         ) : null
         if (f.type === "checkbox") {
           return (
             <div key={f.key}>
-              <label className="flex items-start gap-2 text-sm text-slate-800">
-                <input type="checkbox" name={`f.${f.key}`} required={f.required} className="mt-0.5" />
+              <Label className="items-start text-foreground font-normal">
+                <Checkbox name={`f.${f.key}`} required={f.required} className="mt-0.5" />
                 <span>
                   {f.label}
-                  {f.required && <span className="text-red-600"> *</span>}
+                  {f.required && <span className="text-red-600 dark:text-red-300"> *</span>}
                 </span>
-              </label>
+              </Label>
               {help}
             </div>
           )
@@ -57,15 +61,15 @@ export function RequestFields({ fields }: { fields: FormField[] }) {
         if (f.type === "multiselect") {
           return (
             <fieldset key={f.key}>
-              <legend className="label">
+              <legend className="mb-2 text-sm font-medium">
                 {f.label}
-                {f.required && <span className="text-red-600"> *</span>}
+                {f.required && <span className="text-red-600 dark:text-red-300"> *</span>}
               </legend>
               <div className="grid gap-1.5 sm:grid-cols-2">
                 {f.options.map((o) => (
-                  <label key={o} className="flex items-center gap-2 text-sm text-slate-800">
-                    <input type="checkbox" name={`f.${f.key}`} value={o} /> {o}
-                  </label>
+                  <Label key={o} className="text-foreground font-normal">
+                    <Checkbox name={`f.${f.key}`} value={o} /> {o}
+                  </Label>
                 ))}
               </div>
               {help}
@@ -73,10 +77,10 @@ export function RequestFields({ fields }: { fields: FormField[] }) {
           )
         }
         return (
-          <Field key={f.key} label={f.label} htmlFor={`f-${f.key}`} required={f.required}>
+          <FormField key={f.key} label={f.label} htmlFor={`f-${f.key}`} required={f.required}>
             <Control f={f} />
             {help}
-          </Field>
+          </FormField>
         )
       })}
     </div>

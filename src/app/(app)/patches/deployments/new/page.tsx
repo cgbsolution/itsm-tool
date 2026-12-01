@@ -4,9 +4,17 @@ import { OS_FAMILIES, OS_LABELS, REBOOT_BEHAVIORS, REBOOT_LABELS, severityTone, 
 import { humanize } from "@/lib/itsm/vocab"
 import { formatDate, formatDateTime } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, PageHeader } from "@/components/ui"
+import { FormSelect, PageHeader, SectionCard, ToneBadge } from "@/components/common"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Textarea } from "@/components/ui/textarea"
 import { CheckAll } from "../../../endpoints/client"
 import { createDeploymentAction } from "../../actions"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { FilterBar, SearchField } from "@/components/common/filter-bar"
 
 export const metadata = { title: "New deployment" }
 
@@ -27,138 +35,145 @@ export default async function NewDeploymentPage({ searchParams }: { searchParams
 
   return (
     <>
-      <PageHeader back={{ href: "/patches/deployments", label: "Deployments" }} title="New patch deployment" subtitle="Each target device gets the selected approved patches it is missing." />
+      <PageHeader back={{ href: "/patches/deployments", label: "Deployments" }} title="New patch deployment" description="Each target device gets the selected approved patches it is missing." />
 
-      <form method="get" className="card mb-4 grid gap-2 p-3 sm:grid-cols-[1fr_auto_auto_auto]">
-        <input name="q" defaultValue={sp.q} placeholder="Filter approved patches by title or KB…" className="input" />
-        <select name="os" defaultValue={sp.os ?? ""} className="input" aria-label="Operating system">
-          <option value="">Any OS</option>
-          {OS_FAMILIES.map((o) => (
-            <option key={o} value={o}>{OS_LABELS[o]}</option>
-          ))}
-        </select>
-        <label className="flex items-center gap-1.5 text-sm">
-          <input type="checkbox" name="all" value="1" defaultChecked={sp.all === "1"} /> Include patches no device misses
-        </label>
-        {sp.patch && <input type="hidden" name="patch" value={sp.patch} />}
-        <button className="btn">Filter</button>
-      </form>
+      <SectionCard bodyClassName="py-4">
+        <FilterBar className="xl:justify-start">
+          <SearchField defaultValue={sp.q} placeholder="Filter approved patches…" className="sm:w-80" />
+          <FormSelect size="sm" className="w-36" name="os" defaultValue={sp.os ?? ""} aria-label="Operating system">
+            <option value="">Any OS</option>
+            {OS_FAMILIES.map((o) => (
+              <option key={o} value={o}>{OS_LABELS[o]}</option>
+            ))}
+          </FormSelect>
+          <Label className="font-normal">
+            <Checkbox name="all" value="1" defaultChecked={sp.all === "1"} /> Include patches no device misses
+          </Label>
+          {sp.patch && <input type="hidden" name="patch" value={sp.patch} />}
+        </FilterBar>
+      </SectionCard>
 
-      <ActionForm action={createDeploymentAction} className="grid gap-4 lg:grid-cols-[1fr_24rem]">
-        <Card title={`Approved patches (${patches.length})`} bodyClassName="p-0">
+      <ActionForm action={createDeploymentAction} className="grid gap-6 lg:grid-cols-[1fr_24rem]">
+        <SectionCard title={`Approved patches (${patches.length})`} bodyClassName="p-0">
           {patches.length === 0 ? (
-            <p className="p-4 text-sm text-slate-500">No approved patches {sp.all === "1" ? "" : "are missing on any device "}match. Approve patches in the catalog first.</p>
+            <p className="p-4 text-sm text-muted-foreground">No approved patches {sp.all === "1" ? "" : "are missing on any device "}match. Approve patches in the catalog first.</p>
           ) : (
             <div className="max-h-[36rem] overflow-auto">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th className="w-8"><CheckAll name="patchIds" /></th>
-                    <th>Patch</th>
-                    <th>Severity</th>
-                    <th className="text-right">Missing on</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-8"><CheckAll name="patchIds" /></TableHead>
+                    <TableHead>Patch</TableHead>
+                    <TableHead>Severity</TableHead>
+                    <TableHead className="text-right">Missing on</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {patches.map((p) => (
-                    <tr key={p.id}>
-                      <td><input type="checkbox" name="patchIds" value={p.id} defaultChecked={preselect.has(p.id)} aria-label={`Select ${p.title}`} /></td>
-                      <td>
-                        <label className="block">{p.title}</label>
-                        <span className="text-xs text-slate-500">
+                    <TableRow key={p.id}>
+                      <TableCell><Checkbox name="patchIds" data-check="patchIds" value={p.id} defaultChecked={preselect.has(p.id)} aria-label={`Select ${p.title}`} /></TableCell>
+                      <TableCell>
+                        <Label className="block font-normal">{p.title}</Label>
+                        <span className="text-xs text-muted-foreground">
                           {[p.kb, OS_LABELS[p.os_family as OsFamily], humanize(p.classification), p.package_file_id ? "offline package" : null].filter(Boolean).join(" · ")}
                         </span>
-                      </td>
-                      <td><Badge tone={severityTone(p.severity)}>{p.severity}</Badge></td>
-                      <td className="text-right text-slate-600">{p.missing}</td>
-                    </tr>
+                      </TableCell>
+                      <TableCell><ToneBadge tone={severityTone(p.severity)}>{p.severity}</ToneBadge></TableCell>
+                      <TableCell className="text-right text-foreground/80">{p.missing}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           )}
-        </Card>
+        </SectionCard>
 
-        <div className="space-y-4">
-          <Card title="Deployment">
+        <div className="space-y-6">
+          <SectionCard title="Deployment">
             <div className="space-y-3">
-              <div>
-                <label className="label" htmlFor="dname">Name</label>
-                <input id="dname" name="name" required minLength={3} maxLength={200} className="input" defaultValue={`Patches ${today}`} />
-              </div>
-              <div>
-                <label className="label" htmlFor="ddesc">Description</label>
-                <textarea id="ddesc" name="description" rows={2} maxLength={5000} className="input min-h-0" />
-              </div>
-              <div>
-                <label className="label" htmlFor="dchange">Change number (optional)</label>
-                <input id="dchange" name="changeNumber" maxLength={40} className="input font-mono" placeholder="CHG0001234" />
-                <p className="hint">The change must be scheduled or implementing.</p>
-              </div>
+              <Field>
+                <FieldLabel htmlFor="dname">Name</FieldLabel>
+                <Input id="dname" name="name" required minLength={3} maxLength={200} defaultValue={`Patches ${today}`} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="ddesc">Description</FieldLabel>
+                <Textarea id="ddesc" name="description" rows={2} maxLength={5000} className="min-h-0" />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="dchange">Change number (optional)</FieldLabel>
+                <Input id="dchange" name="changeNumber" maxLength={40} className="font-mono" placeholder="CHG0001234" />
+                <FieldDescription>The change must be scheduled or implementing.</FieldDescription>
+              </Field>
             </div>
-          </Card>
+          </SectionCard>
 
-          <Card title="Targets">
+          <SectionCard title="Targets">
             <div className="space-y-3">
               <fieldset>
-                <legend className="label">Device groups</legend>
+                <legend className="mb-2 text-sm font-medium">Device groups</legend>
                 <div className="space-y-1">
                   {groups.map((g) => (
-                    <label key={g.id} className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name="targetGroupIds" value={g.id} />
-                      {g.name} <span className="text-xs text-slate-500">ring {g.ring} · {g.devices} device{g.devices === 1 ? "" : "s"}</span>
-                    </label>
+                    <Label key={g.id} className="font-normal">
+                      <Checkbox name="targetGroupIds" value={g.id} />
+                      {g.name} <span className="text-xs text-muted-foreground">ring {g.ring} · {g.devices} device{g.devices === 1 ? "" : "s"}</span>
+                    </Label>
                   ))}
-                  {groups.length === 0 && <p className="text-sm text-slate-500">No groups.</p>}
+                  {groups.length === 0 && <p className="text-sm text-muted-foreground">No groups.</p>}
                 </div>
               </fieldset>
-              <div>
-                <label className="label" htmlFor="ddevices">Individual devices</label>
-                <select id="ddevices" name="targetDeviceIds" multiple size={8} className="input">
+              <Field>
+                <FieldLabel htmlFor="ddevices">Individual devices</FieldLabel>
+                <div id="ddevices" role="group" aria-label="Individual devices" className="grid max-h-52 gap-2.5 overflow-y-auto rounded-lg border bg-card p-3">
                   {devices.map((d) => (
-                    <option key={d.id} value={d.id}>{d.hostname}{d.group_name ? ` (${d.group_name})` : ""}</option>
+                    <Label key={d.id} className="font-normal">
+                      <Checkbox name="targetDeviceIds" value={d.id} /> {d.hostname}
+                      {d.group_name && <span className="text-xs text-muted-foreground">{d.group_name}</span>}
+                    </Label>
                   ))}
-                </select>
-                <p className="hint">Ctrl-click to select several. Groups and devices are combined.</p>
-              </div>
+                  {devices.length === 0 && <p className="text-sm text-muted-foreground">No devices.</p>}
+                </div>
+                <FieldDescription>Groups and devices are combined.</FieldDescription>
+              </Field>
             </div>
-          </Card>
+          </SectionCard>
 
-          <Card title="Schedule">
-            <div className="space-y-2 text-sm">
-              <label className="flex items-center gap-2">
-                <input type="radio" name="schedule" value="now" defaultChecked /> Start now
-              </label>
-              <label className="flex items-start gap-2">
-                <input type="radio" name="schedule" value="at" className="mt-2" />
-                <span className="flex-1">
-                  At a time ({tz})
-                  <input type="datetime-local" name="scheduledAt" className="input mt-1" aria-label="Start time" />
-                </span>
-              </label>
-              <label className="flex items-start gap-2">
-                <input type="radio" name="schedule" value="window" className="mt-2" disabled={windows.length === 0} />
-                <span className="flex-1">
-                  In the next maintenance window
-                  <select name="maintenanceWindowId" className="input mt-1" disabled={windows.length === 0} aria-label="Maintenance window">
+          <SectionCard title="Schedule">
+            <RadioGroup name="schedule" defaultValue="now" className="gap-4">
+              <Label className="font-normal">
+                <RadioGroupItem value="now" /> Start now
+              </Label>
+              <div className="space-y-2">
+                <Label className="font-normal">
+                  <RadioGroupItem value="at" /> At a time ({tz})
+                </Label>
+                <Input type="datetime-local" name="scheduledAt" className="ml-6 w-auto" aria-label="Start time" />
+              </div>
+              <div className="space-y-2">
+                <Label className="font-normal">
+                  <RadioGroupItem value="window" disabled={windows.length === 0} /> In the next maintenance window
+                </Label>
+                <div className="pl-6">
+                  <FormSelect name="maintenanceWindowId" disabled={windows.length === 0} aria-label="Maintenance window">
                     {windows.length === 0 && <option value="">No maintenance windows for patches</option>}
                     {windows.map((w) => (
                       <option key={w.id} value={w.id}>{w.name} ({w.recurrence === "none" ? formatDateTime(w.starts_at, tz) : `${w.recurrence}, from ${formatDateTime(w.starts_at, tz)}`})</option>
                     ))}
-                  </select>
-                </span>
-              </label>
-              <div className="pt-2">
-                <label className="label" htmlFor="dreboot">Reboot</label>
-                <select id="dreboot" name="rebootBehavior" className="input" defaultValue="if_required">
+                  </FormSelect>
+                </div>
+              </div>
+            </RadioGroup>
+            <div className="mt-5">
+              <Field>
+                <FieldLabel htmlFor="dreboot">Reboot</FieldLabel>
+                <FormSelect id="dreboot" name="rebootBehavior" defaultValue="if_required">
                   {REBOOT_BEHAVIORS.map((r) => (
                     <option key={r} value={r}>{REBOOT_LABELS[r]}</option>
                   ))}
-                </select>
-              </div>
+                </FormSelect>
+              </Field>
             </div>
-          </Card>
-          <SubmitButton className="btn btn-primary w-full">Create deployment</SubmitButton>
+          </SectionCard>
+          <SubmitButton className="w-full">Create deployment</SubmitButton>
         </div>
       </ActionForm>
     </>

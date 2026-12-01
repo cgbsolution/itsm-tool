@@ -5,7 +5,7 @@ import { config } from "@/lib/config"
 import { getTemplateAdmin, sampleVars } from "@/lib/admin/templates"
 import { formatDateTime } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, PageHeader } from "@/components/ui"
+import { PageHeader, SectionCard, ToneBadge } from "@/components/common"
 import { ItsmTabs } from "../../tabs"
 import { TemplateEditor } from "./editor"
 import { resetTemplateAction, saveTemplateAction } from "../../actions"
@@ -34,21 +34,21 @@ export default async function TemplatePage({ params }: { params: Promise<{ key: 
     <>
       <PageHeader
         title={<span className="font-mono">{t.key}</span>}
-        subtitle={
+        description={
           <span className="flex flex-wrap items-center gap-2">
             {t.def.description}
             {t.override ? (
-              <Badge tone="blue">Customised {formatDateTime(t.override.updated_at, actor.tenant.timezone)}</Badge>
+              <ToneBadge tone="blue">Customised {formatDateTime(t.override.updated_at, actor.tenant.timezone)}</ToneBadge>
             ) : (
-              <Badge>Default text</Badge>
+              <ToneBadge>Default text</ToneBadge>
             )}
           </span>
         }
         back={{ href: "/admin/itsm/templates", label: "Email templates" }}
       />
       <ItsmTabs active="templates" />
-      <Card>
-        <ActionForm action={saveTemplateAction.bind(null, t.key)} className="space-y-3">
+      <SectionCard>
+        <ActionForm action={saveTemplateAction.bind(null, t.key)} className="space-y-5">
           <TemplateEditor
             key={t.override ? String(new Date(t.override.updated_at).getTime()) : "default"}
             initialSubject={current.subject}
@@ -59,14 +59,14 @@ export default async function TemplatePage({ params }: { params: Promise<{ key: 
           />
           <SubmitButton>Save template</SubmitButton>
         </ActionForm>
-      </Card>
+      </SectionCard>
       {t.override && (
-        <Card title="Reset to default" className="mt-4">
-          <p className="mb-3 text-sm text-slate-500">Deletes the customised text. Emails go back to the built-in wording.</p>
+        <SectionCard title="Reset to default">
+          <p className="mb-3 text-sm text-muted-foreground">Deletes the customised text. Emails go back to the built-in wording.</p>
           <ActionForm action={resetTemplateAction.bind(null, t.key)} confirm="Discard the customised text and use the default?">
-            <SubmitButton className="btn btn-danger">Reset to default</SubmitButton>
+            <SubmitButton variant="destructive">Reset to default</SubmitButton>
           </ActionForm>
-        </Card>
+        </SectionCard>
       )}
     </>
   )

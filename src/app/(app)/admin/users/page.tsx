@@ -2,7 +2,10 @@ import Link from "next/link"
 import { requirePermission } from "@/lib/auth/session"
 import { listUsers, roleCatalog } from "@/lib/admin/users"
 import { organizationOptions } from "@/lib/admin/organizations"
-import { Badge, EmptyState, PageHeader, Pagination, When, qs } from "@/components/ui"
+import { DataCard, EmptyState, FormSelect, PageHeader, qs, TableFooterBar, ToneBadge, When } from "@/components/common"
+import { FilterBar, SearchField } from "@/components/common/filter-bar"
+import { Button } from "@/components/ui/button"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { AuthSourceBadge, UserStatusBadge } from "./form"
 
 export const metadata = { title: "Users" }
@@ -24,93 +27,97 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader
         title="Users"
-        subtitle={`${total} account${total === 1 ? "" : "s"} in ${actor.tenant.name}`}
+        description={`${total} account${total === 1 ? "" : "s"} in ${actor.tenant.name}`}
         back={{ href: "/admin", label: "Administration" }}
         actions={
-          <Link className="btn btn-primary" href="/admin/users/new">
+          <Button asChild><Link href="/admin/users/new">
             New user
-          </Link>
+          </Link></Button>
         }
       />
-      <form className="card mb-4 grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-5" method="get">
-        <input name="q" defaultValue={sp.q} placeholder="Name or email…" className="input lg:col-span-2" aria-label="Search" />
-        <select name="role" defaultValue={sp.role ?? ""} className="input" aria-label="Role">
-          <option value="">Any role</option>
-          {roles.map((r) => (
-            <option key={r.key} value={r.key}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-        <select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status">
-          <option value="">Any status</option>
-          <option value="active">Active</option>
-          <option value="invited">Invited</option>
-          <option value="disabled">Disabled</option>
-          <option value="locked">Locked out</option>
-        </select>
-        <div className="flex gap-2">
-          <select name="org" defaultValue={sp.org ?? ""} className="input" aria-label="Organisation">
-            <option value="">Any organisation</option>
-            <option value="none">No organisation</option>
-            {orgs.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-          <button className="btn btn-primary">Filter</button>
-        </div>
-      </form>
-      {rows.length === 0 ? (
-        <EmptyState title="No users match these filters" action={<Link className="btn" href="/admin/users">Clear filters</Link>} />
-      ) : (
-        <div className="card overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Status</th>
-                <th>Sign-in</th>
-                <th>Two-step</th>
-                <th>Last sign-in</th>
-                <th>Locked</th>
-              </tr>
-            </thead>
-            <tbody>
+      <DataCard
+        title="Accounts"
+        toolbar={
+          <FilterBar>
+            <SearchField defaultValue={sp.q} placeholder="Name or email…" />
+            <FormSelect size="sm" className="w-40" name="role" defaultValue={sp.role ?? ""} aria-label="Role">
+              <option value="">Any role</option>
+              {roles.map((r) => (
+                <option key={r.key} value={r.key}>
+                  {r.name}
+                </option>
+              ))}
+            </FormSelect>
+            <FormSelect size="sm" className="w-40" name="status" defaultValue={sp.status ?? ""} aria-label="Status">
+              <option value="">Any status</option>
+              <option value="active">Active</option>
+              <option value="invited">Invited</option>
+              <option value="disabled">Disabled</option>
+              <option value="locked">Locked out</option>
+            </FormSelect>
+            <div className="contents">
+              <FormSelect size="sm" className="w-40" name="org" defaultValue={sp.org ?? ""} aria-label="Organisation">
+                <option value="">Any organisation</option>
+                <option value="none">No organisation</option>
+                {orgs.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </FormSelect>
+              
+            </div>
+          </FilterBar>
+        }
+        footer={<TableFooterBar entityName="users" page={page} pageSize={pageSize} total={total} href={(p) => `/admin/users${qs(base, { page: p })}`} />}
+      >
+        {rows.length === 0 ? (
+          <EmptyState title="No users match these filters" action={<Button asChild variant="outline"><Link href="/admin/users">Clear filters</Link></Button>} />
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Sign-in</TableHead>
+                <TableHead>Two-step</TableHead>
+                <TableHead>Last sign-in</TableHead>
+                <TableHead>Locked</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((u) => (
-                <tr key={u.id}>
-                  <td>
+                <TableRow key={u.id}>
+                  <TableCell>
                     <Link href={`/admin/users/${u.id}`} className="font-medium">
                       {u.full_name || u.email}
                     </Link>
                     {(u.department || u.organization_name) && (
-                      <div className="text-xs text-slate-500">{[u.department, u.organization_name].filter(Boolean).join(" · ")}</div>
+                      <div className="text-xs text-muted-foreground">{[u.department, u.organization_name].filter(Boolean).join(" · ")}</div>
                     )}
-                    {u.id === actor.id && <div className="text-xs text-slate-400">You</div>}
-                  </td>
-                  <td className="text-slate-600">{u.email}</td>
-                  <td>{u.role === "superadmin" ? <Badge tone="slate">{roleName(u.role)}</Badge> : roleName(u.role)}</td>
-                  <td>
+                    {u.id === actor.id && <div className="text-xs text-muted-foreground">You</div>}
+                  </TableCell>
+                  <TableCell className="text-foreground/80">{u.email}</TableCell>
+                  <TableCell>{u.role === "superadmin" ? <ToneBadge tone="slate">{roleName(u.role)}</ToneBadge> : roleName(u.role)}</TableCell>
+                  <TableCell>
                     <UserStatusBadge status={u.status} />
-                  </td>
-                  <td>
+                  </TableCell>
+                  <TableCell>
                     <AuthSourceBadge source={u.auth_source} />
-                  </td>
-                  <td>{u.mfa_enabled ? <Badge tone="green">On</Badge> : <span className="text-xs text-slate-400">Off</span>}</td>
-                  <td className="whitespace-nowrap text-xs text-slate-500">
+                  </TableCell>
+                  <TableCell>{u.mfa_enabled ? <ToneBadge tone="green">On</ToneBadge> : <span className="text-xs text-muted-foreground">Off</span>}</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                     <When value={u.last_login_at} timeZone={tz} />
-                  </td>
-                  <td>{u.locked ? <Badge tone="red">Locked</Badge> : <span className="text-xs text-slate-400">—</span>}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell>{u.locked ? <ToneBadge tone="red">Locked</ToneBadge> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <Pagination page={page} pageSize={pageSize} total={total} href={(p) => `/admin/users${qs(base, { page: p })}`} />
+            </TableBody>
+          </Table>
+        )}
+      </DataCard>
     </>
   )
 }

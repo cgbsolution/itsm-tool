@@ -1,7 +1,8 @@
 import Link from "next/link"
 import { requirePermission } from "@/lib/auth/session"
 import { listTemplatesAdmin } from "@/lib/admin/templates"
-import { Badge, PageHeader, When } from "@/components/ui"
+import { DataCard, PageHeader, RefPill, ToneBadge, When } from "@/components/common"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ItsmTabs } from "../tabs"
 
 export const metadata = { title: "Email templates" }
@@ -12,38 +13,38 @@ export default async function TemplatesPage() {
   const tz = actor.tenant.timezone
   return (
     <>
-      <PageHeader title="ITSM settings" subtitle="The wording of the emails this tenant sends" back={{ href: "/admin/itsm", label: "ITSM settings" }} />
+      <PageHeader title="ITSM settings" description="The wording of the emails this tenant sends" back={{ href: "/admin", label: "Administration" }} />
       <ItsmTabs active="templates" />
-      <p className="hint mb-4">
+      <p className="mt-1.5 text-xs text-muted-foreground">
         Templates are plain text with {"{{placeholders}}"}. The tenant&apos;s brand name and colour are added on sending. A customised template replaces the default until you
         reset it.
       </p>
-      <div className="card overflow-x-auto">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Template</th>
-              <th>Sent</th>
-              <th>Text</th>
-              <th>Changed</th>
-            </tr>
-          </thead>
-          <tbody>
+      <DataCard>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Template</TableHead>
+              <TableHead>Sent</TableHead>
+              <TableHead>Text</TableHead>
+              <TableHead>Changed</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((t) => (
-              <tr key={t.key}>
-                <td>
-                  <Link href={`/admin/itsm/templates/${encodeURIComponent(t.key)}`} className="font-mono text-xs font-medium">
+              <TableRow key={t.key}>
+                <TableCell>
+                  <RefPill href={`/admin/itsm/templates/${encodeURIComponent(t.key)}`}>
                     {t.key}
-                  </Link>
-                </td>
-                <td className="text-slate-600">{t.description}</td>
-                <td>{t.overridden ? <Badge tone="blue">Customised</Badge> : <Badge>Default</Badge>}</td>
-                <td className="text-xs text-slate-500">{t.overridden ? <When value={t.updated_at} timeZone={tz} /> : "—"}</td>
-              </tr>
+                  </RefPill>
+                </TableCell>
+                <TableCell className="text-foreground/80">{t.description}</TableCell>
+                <TableCell>{t.overridden ? <ToneBadge tone="blue">Customised</ToneBadge> : <ToneBadge>Default</ToneBadge>}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">{t.overridden ? <When value={t.updated_at} timeZone={tz} /> : "—"}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </DataCard>
     </>
   )
 }

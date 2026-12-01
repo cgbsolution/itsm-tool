@@ -1,7 +1,7 @@
 import { requirePermission } from "@/lib/auth/session"
 import { itemFormOptions } from "@/lib/catalog/queries"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Card, PageHeader } from "@/components/ui"
+import { PageHeader, SectionCard } from "@/components/common"
 import { createItemAction } from "../../actions"
 import { ItemFields } from "../../item-form"
 
@@ -12,14 +12,14 @@ export default async function NewCatalogItemPage() {
   const options = await itemFormOptions(actor)
   return (
     <>
-      <PageHeader title="New catalog item" subtitle="After saving you can build its request form and fulfilment tasks." back={{ href: "/catalog/manage", label: "Manage catalog" }} />
+      <PageHeader title="New catalog item" description="After saving you can build its request form and fulfilment tasks." back={{ href: "/catalog/manage", label: "Manage catalog" }} />
       <ActionForm action={createItemAction}>
-        <Card>
+        <SectionCard>
           <ItemFields options={options} />
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-4">
+          <div className="mt-4 flex justify-end border-t border-border pt-4">
             <SubmitButton pendingText="Creating…">Create item</SubmitButton>
           </div>
-        </Card>
+        </SectionCard>
       </ActionForm>
     </>
   )

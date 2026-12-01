@@ -3,7 +3,11 @@ import { requirePermission, can } from "@/lib/auth/session"
 import { filtersFromParams, listCis, listClasses, locationOptions } from "@/lib/cmdb/queries"
 import { CI_STATUSES, CI_STATUS_LABELS } from "@/lib/cmdb/vocab"
 import { todayIn } from "@/lib/cmdb/values"
-import { Badge, EmptyState, PageHeader, Pagination, qs } from "@/components/ui"
+import { DataCard, EmptyState, FormSelect, PageHeader, qs, RefPill, TableFooterBar, ToneBadge } from "@/components/common"
+import { FilterBar, SearchField } from "@/components/common/filter-bar"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { CiStatusBadge, WarrantyBadge } from "./ui"
 
 export const metadata = { title: "CMDB" }
@@ -28,108 +32,111 @@ export default async function CmdbPage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader
         title="Configuration items"
-        subtitle={`${total} item${total === 1 ? "" : "s"}${filtered ? " match these filters" : ""}`}
+        description={`${total} item${total === 1 ? "" : "s"}${filtered ? " match these filters" : ""}`}
         actions={
           <>
-            <a className="btn" href={`/api/export/cis${qs(base)}`}>Export CSV</a>
-            <Link className="btn" href="/cmdb/classes">Classes</Link>
-            {editor && <Link className="btn" href="/cmdb/import">Import</Link>}
-            {editor && <Link className="btn btn-primary" href="/cmdb/new">New item</Link>}
+            <Button asChild variant="outline"><a href={`/api/export/cis${qs(base)}`}>Export CSV</a></Button>
+            <Button asChild variant="outline"><Link href="/cmdb/classes">Classes</Link></Button>
+            {editor && <Button asChild variant="outline"><Link href="/cmdb/import">Import</Link></Button>}
+            {editor && <Button asChild><Link href="/cmdb/new">New item</Link></Button>}
           </>
         }
       />
 
-      <form className="card mb-4 grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-7" method="get">
-        <input name="q" defaultValue={sp.q} placeholder="Code, name, serial…" className="input lg:col-span-2" aria-label="Search" />
-        <select name="class" defaultValue={sp.class ?? ""} className="input" aria-label="Class">
-          <option value="">All classes</option>
-          {classes.map((c) => (
-            <option key={c.id} value={c.key}>{c.name}{c.is_active ? "" : " (inactive)"}</option>
-          ))}
-        </select>
-        <select name="status" defaultValue={sp.status ?? ""} className="input" aria-label="Status">
-          <option value="">Any status</option>
-          <option value="active">Active (not retired)</option>
-          {CI_STATUSES.map((s) => (
-            <option key={s} value={s}>{CI_STATUS_LABELS[s]}</option>
-          ))}
-        </select>
-        <select name="owner" defaultValue={sp.owner ?? ""} className="input" aria-label="Owner">
-          <option value="">Any owner</option>
-          <option value="me">Mine</option>
-          <option value="none">No owner</option>
-        </select>
-        <input name="location" defaultValue={sp.location} placeholder="Location" className="input" list="cmdb-locations" aria-label="Location" />
-        <datalist id="cmdb-locations">
-          {locations.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-        <div className="flex gap-2">
-          <select name="warranty" defaultValue={sp.warranty ?? ""} className="input" aria-label="Warranty">
-            <option value="">Any warranty</option>
-            <option value="expiring">Ends within 30 days</option>
-            <option value="expired">Expired</option>
-          </select>
-          <button className="btn btn-primary">Filter</button>
-        </div>
-        <input type="hidden" name="sort" value={sp.sort ?? ""} />
-      </form>
-
-      {rows.length === 0 ? (
-        <EmptyState
+      <DataCard
+        title="Configuration items"
+        toolbar={
+          <FilterBar>
+            <SearchField defaultValue={sp.q} placeholder="Code, name, serial…" />
+            <FormSelect size="sm" className="w-40" name="class" defaultValue={sp.class ?? ""} aria-label="Class">
+              <option value="">All classes</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.key}>{c.name}{c.is_active ? "" : " (inactive)"}</option>
+              ))}
+            </FormSelect>
+            <FormSelect size="sm" className="w-40" name="status" defaultValue={sp.status ?? ""} aria-label="Status">
+              <option value="">Any status</option>
+              <option value="active">Active (not retired)</option>
+              {CI_STATUSES.map((s) => (
+                <option key={s} value={s}>{CI_STATUS_LABELS[s]}</option>
+              ))}
+            </FormSelect>
+            <FormSelect size="sm" className="w-40" name="owner" defaultValue={sp.owner ?? ""} aria-label="Owner">
+              <option value="">Any owner</option>
+              <option value="me">Mine</option>
+              <option value="none">No owner</option>
+            </FormSelect>
+            <Input className="h-9 w-36" name="location" defaultValue={sp.location} placeholder="Location" list="cmdb-locations" aria-label="Location" />
+            <datalist id="cmdb-locations">
+              {locations.map((l) => (
+                <option key={l} value={l} />
+              ))}
+            </datalist>
+            <div className="contents">
+              <FormSelect size="sm" className="w-40" name="warranty" defaultValue={sp.warranty ?? ""} aria-label="Warranty">
+                <option value="">Any warranty</option>
+                <option value="expiring">Ends within 30 days</option>
+                <option value="expired">Expired</option>
+              </FormSelect>
+              
+            </div>
+            <input type="hidden" name="sort" value={sp.sort ?? ""} />
+          </FilterBar>
+        }
+        footer={<TableFooterBar entityName="items" page={page} pageSize={pageSize} total={total} href={(p) => `/cmdb${qs(base, { page: p })}`} />}
+      >
+        {rows.length === 0 ? (
+          <EmptyState
           title={filtered ? "Nothing matches" : "No configuration items yet"}
           action={
             !filtered && editor ? (
               <div className="flex justify-center gap-2">
-                <Link className="btn btn-primary" href="/cmdb/new">Add an item</Link>
-                <Link className="btn" href="/cmdb/import">Import a CSV</Link>
+                <Button asChild><Link href="/cmdb/new">Add an item</Link></Button>
+                <Button asChild variant="outline"><Link href="/cmdb/import">Import a CSV</Link></Button>
               </div>
             ) : undefined
           }
         >
           {filtered ? "No configuration items match these filters." : "Add items one by one, import a spreadsheet, or let endpoint agents register devices."}
         </EmptyState>
-      ) : (
-        <div className="card overflow-x-auto">
-          <table className="table">
-            <thead>
-              <tr>
-                <th><Link href={`/cmdb${qs(base, { sort: undefined })}`}>Code</Link></th>
-                <th><Link href={`/cmdb${qs(base, { sort: "name" })}`}>Name</Link></th>
-                <th>Class</th>
-                <th>Status</th>
-                <th>Owner</th>
-                <th>Location</th>
-                <th><Link href={`/cmdb${qs(base, { sort: "warranty" })}`}>Warranty</Link></th>
-              </tr>
-            </thead>
-            <tbody>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead><Link href={`/cmdb${qs(base, { sort: undefined })}`}>Code</Link></TableHead>
+                <TableHead><Link href={`/cmdb${qs(base, { sort: "name" })}`}>Name</Link></TableHead>
+                <TableHead>Class</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Owner</TableHead>
+                <TableHead>Location</TableHead>
+                <TableHead><Link href={`/cmdb${qs(base, { sort: "warranty" })}`}>Warranty</Link></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.map((c) => (
-                <tr key={c.id}>
-                  <td className="whitespace-nowrap">
-                    <Link href={`/cmdb/${c.id}`} className="font-mono text-xs font-medium">{c.ci_code}</Link>
-                    {c.source === "agent" && <div className="mt-0.5"><Badge tone="purple">agent</Badge></div>}
-                  </td>
-                  <td className="max-w-md">
-                    <Link href={`/cmdb/${c.id}`} className="text-slate-800">{c.name}</Link>
-                    {c.serial_no && <div className="text-xs text-slate-500">S/N {c.serial_no}</div>}
-                  </td>
-                  <td className="text-slate-600">{c.class_name}</td>
-                  <td><CiStatusBadge status={c.status} /></td>
-                  <td className="text-slate-600">{c.owner_name || c.owner_email || <span className="text-slate-400">—</span>}</td>
-                  <td className="text-slate-600">
-                    {c.location ?? <span className="text-slate-400">—</span>}
-                    {c.room && <div className="text-xs text-slate-400">Room {c.room}</div>}
-                  </td>
-                  <td><WarrantyBadge expiry={c.warranty_expiry} today={today} /></td>
-                </tr>
+                <TableRow key={c.id}>
+                  <TableCell className="whitespace-nowrap">
+                    <RefPill href={`/cmdb/${c.id}`}>{c.ci_code}</RefPill>
+                    {c.source === "agent" && <div className="mt-0.5"><ToneBadge tone="purple">agent</ToneBadge></div>}
+                  </TableCell>
+                  <TableCell className="max-w-md">
+                    <Link href={`/cmdb/${c.id}`} className="text-foreground">{c.name}</Link>
+                    {c.serial_no && <div className="text-xs text-muted-foreground">S/N {c.serial_no}</div>}
+                  </TableCell>
+                  <TableCell className="text-foreground/80">{c.class_name}</TableCell>
+                  <TableCell><CiStatusBadge status={c.status} /></TableCell>
+                  <TableCell className="text-foreground/80">{c.owner_name || c.owner_email || <span className="text-muted-foreground">—</span>}</TableCell>
+                  <TableCell className="text-foreground/80">
+                    {c.location ?? <span className="text-muted-foreground">—</span>}
+                    {c.room && <div className="text-xs text-muted-foreground">Room {c.room}</div>}
+                  </TableCell>
+                  <TableCell><WarrantyBadge expiry={c.warranty_expiry} today={today} /></TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <Pagination page={page} pageSize={pageSize} total={total} href={(p) => `/cmdb${qs(base, { page: p })}`} />
+            </TableBody>
+          </Table>
+        )}
+      </DataCard>
     </>
   )
 }

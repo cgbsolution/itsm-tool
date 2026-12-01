@@ -6,11 +6,14 @@ import { licenseStatus } from "@/lib/license"
 import { q1 } from "@/lib/db"
 import { listDeviceGroups, listEnrollmentTokens } from "@/lib/endpoints/queries"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, PageHeader, When } from "@/components/ui"
+import { FormSelect, PageHeader, SectionCard, ToneBadge, When } from "@/components/common"
+import { Input } from "@/components/ui/input"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { formatDateTime } from "@/lib/format"
 import { installCommands } from "@/lib/endpoints/vocab"
 import { CommandLine, TokenCreateForm } from "../client"
 import { createTokenAction, revokeTokenAction } from "../actions"
+import { Field, FieldLabel } from "@/components/ui/field"
 
 export const metadata = { title: "Enrol devices" }
 
@@ -39,114 +42,114 @@ export default async function EnrolPage() {
       <PageHeader
         back={{ href: "/endpoints", label: "Devices" }}
         title="Enrol devices"
-        subtitle={`${used} of ${license.maxDevices} licensed devices in use${license.mode !== "licensed" ? ` (${license.mode})` : ""}`}
+        description={`${used} of ${license.maxDevices} licensed devices in use${license.mode !== "licensed" ? ` (${license.mode})` : ""}`}
       />
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="1. Create an enrolment token">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <SectionCard title="1. Create an enrolment token">
           <TokenCreateForm action={createTokenAction} serverUrl={server}>
-            <div>
-              <label className="label" htmlFor="tname">Name</label>
-              <input id="tname" name="name" required minLength={2} maxLength={100} className="input" placeholder="e.g. Head office laptops, November rollout" />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="label" htmlFor="tgroup">Device group</label>
-                <select id="tgroup" name="groupId" className="input" defaultValue={groups.find((g) => g.name === "Production")?.id ?? ""}>
+            <Field>
+              <FieldLabel htmlFor="tname">Name</FieldLabel>
+              <Input id="tname" name="name" required minLength={2} maxLength={100} placeholder="e.g. Head office laptops, November rollout" />
+            </Field>
+            <div className="grid gap-5 sm:grid-cols-3">
+              <Field>
+                <FieldLabel htmlFor="tgroup">Device group</FieldLabel>
+                <FormSelect id="tgroup" name="groupId" defaultValue={groups.find((g) => g.name === "Production")?.id ?? ""}>
                   <option value="">— No group —</option>
                   {groups.map((g) => (
                     <option key={g.id} value={g.id}>{g.name} (ring {g.ring})</option>
                   ))}
-                </select>
-              </div>
-              <div>
-                <label className="label" htmlFor="texp">Expires</label>
-                <input id="texp" name="expiresAt" type="datetime-local" className="input" />
-              </div>
-              <div>
-                <label className="label" htmlFor="tmax">Max uses</label>
-                <input id="tmax" name="maxUses" type="number" min={1} max={1000000} className="input" placeholder="Unlimited" />
-              </div>
+                </FormSelect>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="texp">Expires</FieldLabel>
+                <Input id="texp" name="expiresAt" type="datetime-local" />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="tmax">Max uses</FieldLabel>
+                <Input id="tmax" name="maxUses" type="number" min={1} max={1000000} placeholder="Unlimited" />
+              </Field>
             </div>
-            <p className="hint">New devices join the chosen group. Times are in {tz}. Give each rollout its own token and revoke it when done.</p>
+            <p className="mt-1.5 text-xs text-muted-foreground">New devices join the chosen group. Times are in {tz}. Give each rollout its own token and revoke it when done.</p>
             <SubmitButton>Create token</SubmitButton>
           </TokenCreateForm>
-        </Card>
+        </SectionCard>
 
-        <Card title="2. Install the agent">
+        <SectionCard title="2. Install the agent">
           <div className="space-y-4 text-sm">
             <div>
               <h3 className="mb-1 font-medium">Windows</h3>
-              <p className="mb-2 text-slate-600">
-                {hasAgent.windows ? <a href="/api/agent/download/windows">Download itsm-agent.ps1</a> : <span className="text-slate-400">itsm-agent.ps1 (not in this build yet)</span>}{" "}
+              <p className="mb-2 text-foreground/80">
+                {hasAgent.windows ? <a href="/api/agent/download/windows">Download itsm-agent.ps1</a> : <span className="text-muted-foreground">itsm-agent.ps1 (not in this build yet)</span>}{" "}
                 while signed in here, copy it to the device, then run in an <strong>administrator</strong> PowerShell in that folder:
               </p>
               <CommandLine command={placeholder.windows} />
             </div>
             <div>
               <h3 className="mb-1 font-medium">Linux</h3>
-              <p className="mb-2 text-slate-600">
-                {hasAgent.linux ? <a href="/api/agent/download/linux">Download itsm-agent.py</a> : <span className="text-slate-400">itsm-agent.py (not in this build yet)</span>}{" "}
+              <p className="mb-2 text-foreground/80">
+                {hasAgent.linux ? <a href="/api/agent/download/linux">Download itsm-agent.py</a> : <span className="text-muted-foreground">itsm-agent.py (not in this build yet)</span>}{" "}
                 (needs Python 3), copy it to the device, then run in that folder:
               </p>
               <CommandLine command={placeholder.linux} />
             </div>
-            <p className="hint">
+            <p className="mt-1.5 text-xs text-muted-foreground">
               The agent only makes outbound connections to {server}; nothing needs to reach the device. It enrols, sends an inventory and a patch scan,
               then checks in every minute. Replace &lt;token&gt; with a token from step 1; the commands are filled in for you when you create one.
             </p>
           </div>
-        </Card>
+        </SectionCard>
       </div>
 
-      <Card title="Enrolment tokens" className="mt-4" bodyClassName="p-0">
+      <SectionCard title="Enrolment tokens" bodyClassName="p-0">
         {tokens.length === 0 ? (
-          <p className="p-4 text-sm text-slate-500">No tokens yet.</p>
+          <p className="p-4 text-sm text-muted-foreground">No tokens yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Token</th>
-                  <th>Group</th>
-                  <th>Uses</th>
-                  <th>Expires</th>
-                  <th>Created</th>
-                  <th>Status</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Token</TableHead>
+                  <TableHead>Group</TableHead>
+                  <TableHead>Uses</TableHead>
+                  <TableHead>Expires</TableHead>
+                  <TableHead>Created</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {tokens.map((t) => (
-                  <tr key={t.id}>
-                    <td className="font-medium">{t.name}</td>
-                    <td className="font-mono text-xs text-slate-500">{t.prefix}…</td>
-                    <td className="text-slate-600">{t.group_name ?? "—"}</td>
-                    <td className="text-slate-600">
+                  <TableRow key={t.id}>
+                    <TableCell className="font-medium">{t.name}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground">{t.prefix}…</TableCell>
+                    <TableCell className="text-foreground/80">{t.group_name ?? "—"}</TableCell>
+                    <TableCell className="text-foreground/80">
                       {t.uses}
                       {t.max_uses !== null ? ` / ${t.max_uses}` : ""}
-                    </td>
-                    <td className="text-xs whitespace-nowrap text-slate-500">{t.expires_at ? formatDateTime(t.expires_at, tz) : "Never"}</td>
-                    <td className="text-xs whitespace-nowrap text-slate-500">
+                    </TableCell>
+                    <TableCell className="text-xs whitespace-nowrap text-muted-foreground">{t.expires_at ? formatDateTime(t.expires_at, tz) : "Never"}</TableCell>
+                    <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
                       <When value={t.created_at} timeZone={tz} />
                       {t.created_by_name ? ` by ${t.created_by_name}` : ""}
-                    </td>
-                    <td><Badge tone={TOKEN_TONE[t.state]}>{TOKEN_LABEL[t.state]}</Badge></td>
-                    <td className="text-right">
+                    </TableCell>
+                    <TableCell><ToneBadge tone={TOKEN_TONE[t.state]}>{TOKEN_LABEL[t.state]}</ToneBadge></TableCell>
+                    <TableCell className="text-right">
                       {!t.revoked_at && (
                         <ActionForm action={revokeTokenAction.bind(null, t.id)} confirm={`Revoke "${t.name}"? Devices already enrolled keep working.`}>
-                          <SubmitButton className="btn btn-sm">Revoke</SubmitButton>
+                          <SubmitButton variant="outline" size="sm">Revoke</SubmitButton>
                         </ActionForm>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
-      </Card>
+      </SectionCard>
     </>
   )
 }

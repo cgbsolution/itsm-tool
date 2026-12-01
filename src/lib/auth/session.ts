@@ -4,10 +4,12 @@
  */
 import { cookies, headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { after } from "next/server"
 import { cache } from "react"
-import { q, q1, exec } from "@/lib/db"
+import { q1, exec, isUuid } from "@/lib/db"
 import { config } from "@/lib/config"
 import { randomToken, sha256Hex } from "@/lib/crypto"
+import { log } from "@/lib/log"
 import { permissionsFor, SYSTEM_ROLES, isSystemRole, type Permission } from "@/lib/auth/permissions"
 
 export const SESSION_COOKIE = "itsm_session"
@@ -45,19 +47,46 @@ export type Actor = {
   isSystem?: boolean
 }
 
-type SessionRow = {
-  session_id: string
-  mfa_pending: boolean
-  last_seen_at: Date
+/** Everything an Actor needs, from one query (ACTOR_COLUMNS + ACTOR_JOINS). */
+type ActorRow = {
   user_id: string
   email: string
   full_name: string
   role: string
   status: string
-  tenant_id: string
+  home_tenant_id: string
   mfa_enabled: boolean
   must_change_password: boolean
+  tenant_id: string
+  tenant_name: string
+  tenant_slug: string
+  tenant_status: string
+  brand_name: string | null
+  brand_color: string | null
+  timezone: string | null
+  require_mfa: boolean | null
+  strict_assignment: boolean | null
+  custom_role_name: string | null
+  custom_permissions: string[] | null
+  group_ids: string[]
 }
+
+const ACTOR_COLUMNS = `
+  u.id as user_id, u.email, u.full_name, u.role, u.status, u.tenant_id as home_tenant_id, u.mfa_enabled, u.must_change_password,
+  t.id as tenant_id, t.name as tenant_name, t.slug as tenant_slug, t.status as tenant_status,
+  ts.brand_name, ts.brand_color, ts.timezone, ts.require_mfa, ts.strict_assignment,
+  cr.name as custom_role_name, cr.permissions as custom_permissions,
+  array(select gm.group_id::text from group_members gm join groups g on g.id = gm.group_id
+         where gm.user_id = u.id and g.tenant_id = t.id and g.is_active) as group_ids`
+
+/**
+ * Joins for ACTOR_COLUMNS, after `users u`. $2 is the tenant to work in (or null): only a super
+ * admin can choose one, and only one that exists. Everyone else works in their own tenant.
+ */
+const ACTOR_JOINS = `
+  join tenants t on t.id = coalesce((select x.id from tenants x where u.role = 'superadmin' and x.id = $2::uuid), u.tenant_id)
+  left join tenant_settings ts on ts.tenant_id = t.id
+  left join custom_roles cr on cr.tenant_id = u.tenant_id and cr.key = u.role`
 
 export function can(actor: Actor | null | undefined, perm: Permission): boolean {
   return !!actor && actor.permissions.has(perm)
@@ -70,126 +99,80 @@ export async function clientIp(): Promise<string | null> {
   return h.get("x-real-ip")?.slice(0, 64) ?? null
 }
 
-async function loadTenant(tenantId: string): Promise<TenantInfo | null> {
-  const row = await q1<{
-    id: string
-    name: string
-    slug: string
-    brand_name: string | null
-    brand_color: string | null
-    timezone: string | null
-    require_mfa: boolean | null
-    strict_assignment: boolean | null
-    status: string
-  }>(
-    `select t.id, t.name, t.slug, t.status, s.brand_name, s.brand_color, s.timezone, s.require_mfa, s.strict_assignment
-       from tenants t left join tenant_settings s on s.tenant_id = t.id
-      where t.id = $1`,
-    [tenantId]
-  )
-  if (!row) return null
-  return {
-    id: row.id,
-    name: row.name,
-    slug: row.slug,
-    brandName: row.brand_name || row.name || config.productName(),
-    brandColor: row.brand_color || "#2563eb",
-    timezone: row.timezone || "UTC",
-    requireMfa: !!row.require_mfa,
-    strictAssignment: row.strict_assignment ?? true,
-    status: row.status,
-  }
-}
-
 /** Builds the actor for a user id (also used by API-token requests). */
 export async function actorForUser(userId: string, sessionId: string, tenantOverride?: string | null): Promise<Actor | null> {
-  const u = await q1<{
-    id: string
-    email: string
-    full_name: string
-    role: string
-    status: string
-    tenant_id: string
-    mfa_enabled: boolean
-    must_change_password: boolean
-  }>(
-    "select id, email, full_name, role, status, tenant_id, mfa_enabled, must_change_password from users where id = $1",
-    [userId]
-  )
-  if (!u || u.status !== "active") return null
-  return buildActor({ ...u, user_id: u.id, session_id: sessionId, mfa_pending: false, last_seen_at: new Date() }, tenantOverride)
+  const row = await q1<ActorRow>(`select ${ACTOR_COLUMNS} from users u ${ACTOR_JOINS} where u.id = $1`, [
+    userId,
+    isUuid(tenantOverride) ? tenantOverride : null,
+  ])
+  return row && buildActor(row, sessionId)
 }
 
-async function buildActor(row: SessionRow, tenantOverride?: string | null): Promise<Actor | null> {
+function buildActor(row: ActorRow, sessionId: string): Actor | null {
+  if (row.status !== "active") return null
   const isSuperadmin = row.role === "superadmin"
-  let tenantId = row.tenant_id
-  if (isSuperadmin && tenantOverride && tenantOverride !== tenantId) {
-    const exists = await q1("select 1 from tenants where id = $1", [tenantOverride])
-    if (exists) tenantId = tenantOverride
-  }
-  const tenant = await loadTenant(tenantId)
-  if (!tenant) return null
   // a suspended tenant's people cannot sign in or use the API (super admins can still manage it)
-  if (tenant.status === "suspended" && !isSuperadmin) return null
-
-  let customPerms: string[] | null = null
-  let roleName: string = row.role
-  if (isSystemRole(row.role)) {
-    roleName = SYSTEM_ROLES[row.role].name
-  } else {
-    const r = await q1<{ name: string; permissions: string[] }>(
-      "select name, permissions from custom_roles where tenant_id = $1 and key = $2",
-      [row.tenant_id, row.role]
-    )
-    customPerms = r?.permissions ?? []
-    roleName = r?.name ?? row.role
-  }
-  const groups = await q<{ group_id: string }>(
-    `select gm.group_id from group_members gm join groups g on g.id = gm.group_id
-      where gm.user_id = $1 and g.tenant_id = $2 and g.is_active`,
-    [row.user_id, tenantId]
-  )
+  if (row.tenant_status === "suspended" && !isSuperadmin) return null
   return {
     id: row.user_id,
     email: row.email,
     name: row.full_name || row.email,
     role: row.role,
-    roleName,
-    tenantId,
-    homeTenantId: row.tenant_id,
-    tenant,
-    permissions: permissionsFor(row.role, customPerms),
-    groupIds: groups.map((g) => g.group_id),
+    roleName: isSystemRole(row.role) ? SYSTEM_ROLES[row.role].name : (row.custom_role_name ?? row.role),
+    tenantId: row.tenant_id,
+    homeTenantId: row.home_tenant_id,
+    tenant: {
+      id: row.tenant_id,
+      name: row.tenant_name,
+      slug: row.tenant_slug,
+      brandName: row.brand_name || row.tenant_name || config.productName(),
+      brandColor: row.brand_color || "#2563eb",
+      timezone: row.timezone || "UTC",
+      requireMfa: !!row.require_mfa,
+      strictAssignment: row.strict_assignment ?? true,
+      status: row.tenant_status,
+    },
+    permissions: permissionsFor(row.role, row.custom_permissions),
+    groupIds: row.group_ids,
     isSuperadmin,
     mfaEnabled: row.mfa_enabled,
     mustChangePassword: row.must_change_password,
-    sessionId: row.session_id,
+    sessionId,
   }
 }
 
 type Session = { actor: Actor; mfaPending: boolean }
 
-/** The signed-in session for this request (cached per request). */
+/** The signed-in session for this request: one query, cached per request. */
 export const getSession = cache(async (): Promise<Session | null> => {
   const store = await cookies()
   const token = store.get(SESSION_COOKIE)?.value
   if (!token || token.length > 200) return null
-  const row = await q1<SessionRow>(
-    `select s.id as session_id, s.mfa_pending, s.last_seen_at, u.id as user_id, u.email, u.full_name, u.role,
-            u.status, u.tenant_id, u.mfa_enabled, u.must_change_password
-       from sessions s join users u on u.id = s.user_id
+  const tenant = store.get(TENANT_COOKIE)?.value
+  const row = await q1<ActorRow & { session_id: string; mfa_pending: boolean; last_seen_at: Date }>(
+    `select s.id as session_id, s.mfa_pending, s.last_seen_at, ${ACTOR_COLUMNS}
+       from sessions s join users u on u.id = s.user_id ${ACTOR_JOINS}
       where s.id = $1 and s.expires_at > now()`,
-    [sha256Hex(token)]
+    [sha256Hex(token), isUuid(tenant) ? tenant : null]
   )
-  if (!row || row.status !== "active") return null
-  if (Date.now() - new Date(row.last_seen_at).getTime() > 5 * 60_000) {
-    await exec("update sessions set last_seen_at = now() where id = $1", [row.session_id])
-    await exec("update users set last_seen_at = now() where id = $1", [row.user_id])
-  }
-  const actor = await buildActor(row, store.get(TENANT_COOKIE)?.value)
+  const actor = row && buildActor(row, row.session_id)
   if (!actor) return null
+  if (Date.now() - new Date(row.last_seen_at).getTime() > 5 * 60_000) after(() => touchLastSeen(row.session_id))
   return { actor, mfaPending: row.mfa_pending }
 })
+
+/** Records activity. Runs after the response, so the page does not wait for it. */
+async function touchLastSeen(sessionId: string) {
+  try {
+    await exec(
+      `with s as (update sessions set last_seen_at = now() where id = $1 returning user_id)
+       update users set last_seen_at = now() from s where users.id = s.user_id`,
+      [sessionId]
+    )
+  } catch (err) {
+    log.warn("session.touch_failed", { err })
+  }
+}
 
 /** The fully signed-in actor (MFA done), or null. */
 export async function currentActor(): Promise<Actor | null> {

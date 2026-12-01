@@ -6,9 +6,12 @@ import { getCatalogItem } from "@/lib/catalog/queries"
 import { normalizeFields, normalizeTasks } from "@/lib/catalog/forms"
 import { renderMarkdown } from "@/lib/kb/markdown"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, PageHeader } from "@/components/ui"
+import { PageHeader, SectionCard, ToneBadge } from "@/components/common"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { submitRequestAction } from "../actions"
 import { RequestFields } from "../fields"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 
 export const metadata = { title: "Request" }
 
@@ -31,51 +34,51 @@ export default async function CatalogItemPage({ params }: { params: Promise<{ id
       <PageHeader
         back={{ href: "/catalog", label: "Service catalog" }}
         title={item.name}
-        subtitle={item.short_description ?? item.category_name ?? undefined}
+        description={item.short_description ?? item.category_name ?? undefined}
         actions={
           can(actor, "catalog.manage") && (
-            <Link className="btn" href={`/catalog/manage/items/${item.id}`}>
+            <Button asChild variant="outline"><Link href={`/catalog/manage/items/${item.id}`}>
               Edit item
-            </Link>
+            </Link></Button>
           )
         }
       />
       {item.preview && (
-        <p className="mb-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 ring-1 ring-amber-200">
+        <p className="rounded-md bg-amber-50 dark:bg-amber-500/15 px-3 py-2 text-sm text-amber-800 dark:text-amber-300 ring-1 ring-amber-200 dark:ring-amber-500/30">
           Preview: this item is {item.is_active ? "visible to IT staff only" : "inactive and not shown in the catalog"}. Requests cannot be submitted from a preview.
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-        <div className="min-w-0 space-y-4">
+      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <div className="min-w-0 space-y-6">
           {item.description?.trim() && (
-            <Card>
+            <SectionCard>
               {/* safe: renderMarkdown escapes all HTML first and allow-lists URLs */}
               <div className="md text-sm leading-relaxed" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.description) }} />
-            </Card>
+            </SectionCard>
           )}
-          <Card title="Your request">
+          <SectionCard title="Your request">
             <ActionForm action={submitRequestAction.bind(null, item.id)} className="space-y-4">
-              {fields.length > 0 ? <RequestFields fields={fields} /> : <p className="text-sm text-slate-600">No details needed: just submit the request.</p>}
-              <div>
-                <label className="label" htmlFor="files">
+              {fields.length > 0 ? <RequestFields fields={fields} /> : <p className="text-sm text-foreground/80">No details needed: just submit the request.</p>}
+              <Field>
+                <FieldLabel htmlFor="files">
                   Attachments
-                </label>
-                <input id="files" type="file" name="files" multiple className="block w-full text-sm" />
-                <p className="hint">Optional: quotes, screenshots or forms. Up to 10 files.</p>
-              </div>
-              <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-4">
+                </FieldLabel>
+                <Input id="files" type="file" name="files" multiple />
+                <FieldDescription>Optional: quotes, screenshots or forms. Up to 10 files.</FieldDescription>
+              </Field>
+              <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
                 {canRequest ? (
                   <SubmitButton pendingText="Submitting…">Submit request</SubmitButton>
                 ) : (
-                  <span className="text-sm text-slate-500">{item.preview ? "Preview only" : "You cannot raise requests."}</span>
+                  <span className="text-sm text-muted-foreground">{item.preview ? "Preview only" : "You cannot raise requests."}</span>
                 )}
               </div>
             </ActionForm>
-          </Card>
+          </SectionCard>
         </div>
-        <aside className="space-y-4">
-          <Card title="What happens next">
-            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-slate-700">
+        <aside className="space-y-6">
+          <SectionCard title="What happens next">
+            <ol className="list-decimal space-y-1.5 pl-5 text-sm text-foreground/80">
               <li>A request ticket is created for you.</li>
               {item.requires_approval && item.approve_by_manager && <li>Your manager is asked to approve it.</li>}
               {item.requires_approval && item.approver_group_id && (
@@ -88,10 +91,10 @@ export default async function CatalogItemPage({ params }: { params: Promise<{ id
             </ol>
             {item.requires_approval && (
               <p className="mt-3">
-                <Badge tone="amber">Needs approval</Badge>
+                <ToneBadge tone="amber">Needs approval</ToneBadge>
               </p>
             )}
-          </Card>
+          </SectionCard>
         </aside>
       </div>
     </>

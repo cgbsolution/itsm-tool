@@ -7,7 +7,9 @@ import { OS_LABELS, SOURCE_LABELS, approvalTone, patchStateTone, safeHttpUrl, se
 import { humanize } from "@/lib/itsm/vocab"
 import { bytes, formatDate, formatDateTime } from "@/lib/format"
 import { ActionForm, SubmitButton } from "@/components/client"
-import { Badge, Card, KeyValues, PageHeader, When } from "@/components/ui"
+import { KeyValues, PageHeader, SectionCard, ToneBadge, When } from "@/components/common"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { patchApprovalAction, removePackageAction } from "../actions"
 
 export const metadata = { title: "Patch" }
@@ -15,17 +17,17 @@ export const metadata = { title: "Patch" }
 type DeviceState = Awaited<ReturnType<typeof patchDevices>>[number]
 
 function DeviceList({ rows, tz, showError }: { rows: DeviceState[]; tz: string; showError?: boolean }) {
-  if (!rows.length) return <p className="text-sm text-slate-500">None.</p>
+  if (!rows.length) return <p className="text-sm text-muted-foreground">None.</p>
   return (
-    <ul className="divide-y divide-slate-100 text-sm">
+    <ul className="divide-y divide-border text-sm">
       {rows.map((d) => (
         <li key={d.device_id} className="flex flex-wrap items-start justify-between gap-2 py-1.5">
           <div className="min-w-0">
             <Link href={`/endpoints/${d.device_id}?tab=patches`} className="font-medium">{d.hostname}</Link>
-            {d.group_name && <span className="text-xs text-slate-500"> · {d.group_name}</span>}
-            {showError && d.last_error && <div className="text-xs text-red-700">{d.last_error}</div>}
+            {d.group_name && <span className="text-xs text-muted-foreground"> · {d.group_name}</span>}
+            {showError && d.last_error && <div className="text-xs text-red-700 dark:text-red-300">{d.last_error}</div>}
           </div>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-muted-foreground">
             {d.installed_at ? <>installed <When value={d.installed_at} timeZone={tz} /></> : <>since <When value={d.detected_at} timeZone={tz} /></>}
           </span>
         </li>
@@ -58,26 +60,26 @@ export default async function PatchPage({ params }: { params: Promise<{ id: stri
       <PageHeader
         back={{ href: "/patches", label: "Patches" }}
         title={p.title}
-        subtitle={
+        description={
           <span className="flex flex-wrap items-center gap-2">
             {p.kb && <span className="font-mono text-xs">{p.kb}</span>}
-            <Badge tone={severityTone(p.severity)}>{p.severity}</Badge>
-            <Badge>{humanize(p.classification)}</Badge>
-            <Badge tone={approvalTone(p.approval)}>{p.approval}</Badge>
-            {p.reboot_required && <Badge tone="purple">Needs reboot</Badge>}
-            {p.package_file_id && <Badge tone="blue">Offline package</Badge>}
+            <ToneBadge tone={severityTone(p.severity)}>{p.severity}</ToneBadge>
+            <ToneBadge>{humanize(p.classification)}</ToneBadge>
+            <ToneBadge tone={approvalTone(p.approval)}>{p.approval}</ToneBadge>
+            {p.reboot_required && <ToneBadge tone="purple">Needs reboot</ToneBadge>}
+            {p.package_file_id && <ToneBadge tone="blue">Offline package</ToneBadge>}
           </span>
         }
         actions={
           can(actor, "patch.deploy") && p.approval === "approved" && missing.length + failed.length > 0 ? (
-            <Link className="btn btn-primary" href={`/patches/deployments/new?patch=${p.id}`}>Deploy…</Link>
+            <Button asChild><Link href={`/patches/deployments/new?patch=${p.id}`}>Deploy…</Link></Button>
           ) : undefined
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
-        <div className="min-w-0 space-y-4">
-          <Card title="Details">
+      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+        <div className="min-w-0 space-y-6">
+          <SectionCard title="Details">
             <KeyValues
               items={[
                 ["Operating system", OS_LABELS[p.os_family as OsFamily] ?? p.os_family],
@@ -91,43 +93,43 @@ export default async function PatchPage({ params }: { params: Promise<{ id: stri
                 ["Description", p.description ? <span key="d" className="prose-plain">{p.description}</span> : null],
               ]}
             />
-          </Card>
+          </SectionCard>
           <div className="grid gap-4 md:grid-cols-2">
-            <Card title={`Missing (${missing.length})`} className="scroll-mt-20" bodyClassName="max-h-[28rem] overflow-auto">
+            <SectionCard title={`Missing (${missing.length})`} className="scroll-mt-20" bodyClassName="max-h-[28rem] overflow-auto">
               <div id="missing" />
               <DeviceList rows={missing} tz={tz} />
-            </Card>
-            <Card title={`Failed (${failed.length})`} bodyClassName="max-h-[28rem] overflow-auto">
+            </SectionCard>
+            <SectionCard title={`Failed (${failed.length})`} bodyClassName="max-h-[28rem] overflow-auto">
               <DeviceList rows={failed} tz={tz} showError />
-            </Card>
-            <Card title={`Installed (${installed.length + pending.length})`} bodyClassName="max-h-[28rem] overflow-auto">
+            </SectionCard>
+            <SectionCard title={`Installed (${installed.length + pending.length})`} bodyClassName="max-h-[28rem] overflow-auto">
               {pending.length > 0 && (
                 <div className="mb-2">
-                  <Badge tone={patchStateTone("pending_reboot")}>{pending.length} waiting for a reboot</Badge>
+                  <ToneBadge tone={patchStateTone("pending_reboot")}>{pending.length} waiting for a reboot</ToneBadge>
                 </div>
               )}
               <DeviceList rows={[...pending, ...installed]} tz={tz} />
-            </Card>
+            </SectionCard>
           </div>
         </div>
 
-        <aside className="space-y-4">
-          <Card title="Approval">
-            <p className="mb-3 text-sm text-slate-600">
+        <aside className="space-y-6">
+          <SectionCard title="Approval">
+            <p className="mb-3 text-sm text-foreground/80">
               {p.approval === "pending"
                 ? "Not approved yet. Only approved patches are deployed."
                 : `${humanize(p.approval)} ${p.approved_at ? formatDateTime(p.approved_at, tz) : ""} ${p.approved_by_name ? `by ${p.approved_by_name}` : p.approved_at ? "by a patch policy" : ""}`}
             </p>
             {approve && (
               <ActionForm action={patchApprovalAction.bind(null, p.id)} className="flex flex-wrap gap-2">
-                {p.approval !== "approved" && <SubmitButton name="decision" value="approved" className="btn btn-primary">Approve</SubmitButton>}
-                {p.approval !== "declined" && <SubmitButton name="decision" value="declined" className="btn">Decline</SubmitButton>}
-                {p.approval !== "pending" && <SubmitButton name="decision" value="pending" className="btn btn-ghost">Reset to pending</SubmitButton>}
+                {p.approval !== "approved" && <SubmitButton name="decision" value="approved">Approve</SubmitButton>}
+                {p.approval !== "declined" && <SubmitButton name="decision" value="declined" variant="outline">Decline</SubmitButton>}
+                {p.approval !== "pending" && <SubmitButton name="decision" value="pending" variant="ghost">Reset to pending</SubmitButton>}
               </ActionForm>
             )}
-          </Card>
+          </SectionCard>
 
-          <Card title="Offline package">
+          <SectionCard title="Offline package">
             {p.package_file_id ? (
               <div className="space-y-2 text-sm">
                 <KeyValues
@@ -138,24 +140,24 @@ export default async function PatchPage({ params }: { params: Promise<{ id: stri
                     ["Uploaded", p.package_uploaded_at ? formatDateTime(p.package_uploaded_at, tz) : null],
                   ]}
                 />
-                <p className="hint">Agents download this file from the server (and verify its hash) instead of using the internet update source.</p>
+                <p className="mt-1.5 text-xs text-muted-foreground">Agents download this file from the server (and verify its hash) instead of using the internet update source.</p>
                 {approve && (
                   <ActionForm action={removePackageAction.bind(null, p.id)} confirm="Remove the offline package? Agents go back to the OS update source.">
-                    <SubmitButton className="btn btn-sm">Remove package</SubmitButton>
+                    <SubmitButton variant="outline" size="sm">Remove package</SubmitButton>
                   </ActionForm>
                 )}
               </div>
             ) : (
-              <p className="text-sm text-slate-600">For air-gapped sites, upload the update file (.msu, .cab, .msi, .exe, .deb or .rpm). Agents then install it from this server.</p>
+              <p className="text-sm text-foreground/80">For air-gapped sites, upload the update file (.msu, .cab, .msi, .exe, .deb or .rpm). Agents then install it from this server.</p>
             )}
             {approve && (
-              <form method="post" action={`/patches/${p.id}/package`} encType="multipart/form-data" className="mt-3 space-y-2 border-t border-slate-100 pt-3">
-                <input type="file" name="file" required accept=".msu,.cab,.msi,.exe,.deb,.rpm" className="block w-full text-xs" aria-label="Package file" />
-                <button className="btn btn-sm">{p.package_file_id ? "Replace package" : "Upload package"}</button>
-                <p className="hint">Up to 1 GB.</p>
+              <form method="post" action={`/patches/${p.id}/package`} encType="multipart/form-data" className="mt-3 space-y-2 border-t border-border pt-3">
+                <Input type="file" name="file" required accept=".msu,.cab,.msi,.exe,.deb,.rpm" aria-label="Package file" />
+                <Button variant="outline" size="sm">{p.package_file_id ? "Replace package" : "Upload package"}</Button>
+                <p className="mt-1.5 text-xs text-muted-foreground">Up to 1 GB.</p>
               </form>
             )}
-          </Card>
+          </SectionCard>
         </aside>
       </div>
     </>

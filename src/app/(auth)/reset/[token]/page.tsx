@@ -2,6 +2,8 @@ import { ActionForm, SubmitButton } from "@/components/client"
 import { setPasswordWithTokenAction } from "../../actions"
 import { q1 } from "@/lib/db"
 import { sha256Hex } from "@/lib/crypto"
+import { Input } from "@/components/ui/input"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 
 export const metadata = { title: "Set password" }
 
@@ -12,22 +14,22 @@ export default async function SetPasswordPage({ params }: { params: Promise<{ to
     [sha256Hex(token)]
   )
   if (!row) {
-    return <p className="text-center text-sm text-slate-600">This link has expired or was already used. Ask for a new one.</p>
+    return <p className="text-center text-sm text-foreground/80">This link has expired or was already used. Ask for a new one.</p>
   }
   return (
     <>
-      <h1 className="mb-4 text-center text-base">{row.purpose === "invite" ? "Welcome — choose a password" : "Choose a new password"}</h1>
-      <ActionForm action={setPasswordWithTokenAction.bind(null, token)} className="space-y-3">
-        <div>
-          <label className="label" htmlFor="password">New password</label>
-          <input id="password" name="password" type="password" autoComplete="new-password" required className="input" />
-          <p className="hint">At least 10 characters. Mix letters with numbers or symbols, or use a long passphrase.</p>
-        </div>
-        <div>
-          <label className="label" htmlFor="confirm">Repeat it</label>
-          <input id="confirm" name="confirm" type="password" autoComplete="new-password" required className="input" />
-        </div>
-        <SubmitButton className="btn btn-primary w-full">Set password</SubmitButton>
+      <h1 className="text-2xl font-bold tracking-tight">{row.purpose === "invite" ? "Welcome — choose a password" : "Choose a new password"}</h1>
+      <ActionForm action={setPasswordWithTokenAction.bind(null, token)} className="space-y-5">
+        <Field>
+          <FieldLabel htmlFor="password">New password</FieldLabel>
+          <Input id="password" name="password" type="password" autoComplete="new-password" required />
+          <FieldDescription>At least 10 characters. Mix letters with numbers or symbols, or use a long passphrase.</FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="confirm">Repeat it</FieldLabel>
+          <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required />
+        </Field>
+        <SubmitButton className="w-full">Set password</SubmitButton>
       </ActionForm>
     </>
   )

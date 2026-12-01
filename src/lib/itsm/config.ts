@@ -3,7 +3,7 @@
  * policies, working calendar, settings and custom fields.
  * (Legacy loadItsmConfig / checkCategory / resolvePriority, ported.)
  */
-import { q, q1, type Db, pool } from "@/lib/db"
+import { q1, type Db, pool } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import type { WorkCalendar } from "@/lib/itsm/clock"
 import {
@@ -98,41 +98,44 @@ const DEFAULT_SETTINGS: TenantSettings = {
   inbound_create_users: false,
 }
 
-export async function loadTenantSettings(tenantId: string, db: Db = pool()): Promise<TenantSettings> {
-  const row = await q1<TenantSettings & { holidays: string[] | null }>(
-    `select timezone, work_days, to_char(work_start, 'HH24:MI') as work_start, to_char(work_end, 'HH24:MI') as work_end,
+const SETTINGS_SQL = `select timezone, work_days, to_char(work_start, 'HH24:MI') as work_start, to_char(work_end, 'HH24:MI') as work_end,
             coalesce(holidays::text[], '{}') as holidays, brand_name, brand_color, support_email, hold_max_hours,
             reopen_window_days, auto_close_resolved_days, strict_assignment, require_mfa, password_min_length,
             session_hours, inbound_create_users
-       from tenant_settings where tenant_id = $1`,
-    [tenantId],
-    db
-  )
+       from tenant_settings where tenant_id = $1`
+
+type SettingsRow = TenantSettings & { holidays: string[] | null }
+
+function toSettings(row: SettingsRow | null): TenantSettings {
   if (!row) return DEFAULT_SETTINGS
   return { ...row, work_days: (row.work_days ?? []).map(Number), holidays: row.holidays ?? [] }
 }
 
+export async function loadTenantSettings(tenantId: string, db: Db = pool()): Promise<TenantSettings> {
+  return toSettings(await q1<SettingsRow>(SETTINGS_SQL, [tenantId], db))
+}
+
+/** Everything in one query: a single round trip, which also works on a transaction client. */
 export async function loadItsmConfig(tenantId: string, db: Db = pool()): Promise<ItsmConfig> {
-  // sequential: `db` may be a single transaction client
-  const categories = await q<CategoryRow>(
-    "select id, parent_id, name, ticket_types, sort_order, is_active from ticket_categories where tenant_id = $1 order by sort_order, name",
+  const row = (await q1<Omit<ItsmConfig, "calendar" | "settings"> & { settings: SettingsRow | null }>(
+    `select
+       array(select to_json(x) from (
+         select id, parent_id, name, ticket_types, sort_order, is_active
+           from ticket_categories where tenant_id = $1 order by sort_order, name) x) as categories,
+       array(select to_json(x) from (
+         select impact, urgency, priority from priority_matrix where tenant_id = $1) x) as matrix,
+       array(select to_json(x) from (
+         select id, kind, ticket_type, priority, group_id, response_minutes, resolution_minutes, business_hours, warn_percent, is_active
+           from sla_policies where tenant_id = $1 and is_active) x) as policies,
+       array(select to_json(x) from (
+         select id, key, label, field_type, options, required, ticket_types, help_text, sort_order, is_active
+           from custom_fields where tenant_id = $1 and is_active order by sort_order, label) x) as "customFields",
+       (select to_json(x) from (${SETTINGS_SQL}) x) as settings`,
     [tenantId],
     db
-  )
-  const matrix = await q<MatrixCell>("select impact, urgency, priority from priority_matrix where tenant_id = $1", [tenantId], db)
-  const policies = await q<SlaPolicyRow>(
-    `select id, kind, ticket_type, priority, group_id, response_minutes, resolution_minutes, business_hours, warn_percent, is_active
-       from sla_policies where tenant_id = $1 and is_active`,
-    [tenantId],
-    db
-  )
-  const settings = await loadTenantSettings(tenantId, db)
-  const customFields = await q<CustomFieldRow>(
-    `select id, key, label, field_type, options, required, ticket_types, help_text, sort_order, is_active
-       from custom_fields where tenant_id = $1 and is_active order by sort_order, label`,
-    [tenantId],
-    db
-  )
+  ))!
+  const { categories, matrix, policies, customFields } = row
+  const settings = toSettings(row.settings)
   return {
     categories,
     matrix,

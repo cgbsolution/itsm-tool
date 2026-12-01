@@ -1,134 +1,206 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
+@custom-variant dark (&:is(.dark *));
+
+/*
+  Theme tokens. The neutrals are slate; every brand shade is mixed from --brand, the tenant's
+  colour (the app layout sets it on :root, so dialogs and menus rendered in portals get it too).
+*/
 :root {
+  color-scheme: light;
   --brand: #2563eb;
+  --radius: 0.625rem;
+
+  --background: #ffffff;
+  --foreground: #0f172a;
+  --page: #f8fafc;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: var(--brand);
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9;
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #64748b;
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172a;
+  --destructive: #dc2626;
+  --border: #e2e8f0;
+  --input: #cbd5e1;
+  --ring: color-mix(in oklab, var(--brand) 60%, white);
+  --link: color-mix(in oklab, var(--brand) 92%, black);
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #475569;
+  --sidebar-border: #e2e8f0;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0f172a;
+  --foreground: #f1f5f9;
+  --page: #020617;
+  --card: #0f172a;
+  --card-foreground: #f1f5f9;
+  --popover: #0f172a;
+  --popover-foreground: #f1f5f9;
+  --secondary: #1e293b;
+  --secondary-foreground: #f1f5f9;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #1e293b;
+  --accent-foreground: #f1f5f9;
+  --destructive: #ef4444;
+  --border: #1e293b;
+  --input: #475569;
+  --ring: color-mix(in oklab, var(--brand) 70%, white);
+  --link: color-mix(in oklab, var(--brand) 55%, white);
+
+  --sidebar: #0f172a;
+  --sidebar-foreground: #cbd5e1;
+  --sidebar-border: #1e293b;
 }
 
 @theme inline {
-  --color-brand: var(--brand);
-  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-inter), "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --color-brand: var(--brand);
+  --color-brand-50: color-mix(in oklab, var(--brand) 7%, white);
+  --color-brand-100: color-mix(in oklab, var(--brand) 15%, white);
+  --color-brand-200: color-mix(in oklab, var(--brand) 30%, white);
+  --color-brand-300: color-mix(in oklab, var(--brand) 50%, white);
+  --color-brand-400: color-mix(in oklab, var(--brand) 75%, white);
+  --color-brand-500: var(--brand);
+  --color-brand-600: color-mix(in oklab, var(--brand) 90%, black);
+  --color-brand-700: color-mix(in oklab, var(--brand) 76%, black);
+  --color-brand-800: color-mix(in oklab, var(--brand) 62%, black);
+  --color-brand-900: color-mix(in oklab, var(--brand) 48%, black);
+  --color-brand-950: color-mix(in oklab, var(--brand) 32%, black);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-link: var(--link);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Thin, quiet scrollbar for wide tables */
+@utility thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent) transparent;
 }
 
 @layer base {
-  html {
-    color-scheme: light;
+  * {
+    @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-slate-50 text-slate-800 antialiased;
+    @apply bg-page font-sans text-foreground antialiased;
   }
-  a {
-    @apply text-brand;
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
-  a:hover {
+  /* Plain text links. shadcn components set data-slot and style themselves. */
+  a:not([data-slot]) {
+    @apply text-link underline-offset-4;
+  }
+  a:not([data-slot]):hover {
     @apply underline;
-  }
-  h1 {
-    @apply text-xl font-semibold text-slate-900;
-  }
-  h2 {
-    @apply text-base font-semibold text-slate-900;
   }
 }
 
 @layer components {
-  .btn {
-    @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm no-underline transition-colors hover:bg-slate-50 hover:no-underline disabled:cursor-not-allowed disabled:opacity-50;
-  }
-  .btn-primary {
-    @apply border-transparent bg-brand text-white hover:bg-brand/90;
-  }
-  .btn-danger {
-    @apply border-transparent bg-red-600 text-white hover:bg-red-700;
-  }
-  .btn-ghost {
-    @apply border-transparent bg-transparent shadow-none hover:bg-slate-100;
-  }
-  .btn-sm {
-    @apply px-2 py-1 text-xs;
-  }
-  .input {
-    @apply block w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none disabled:bg-slate-100;
-  }
-  textarea.input {
-    @apply min-h-24;
-  }
-  .label {
-    @apply mb-1 block text-sm font-medium text-slate-700;
-  }
-  .hint {
-    @apply mt-1 text-xs text-slate-500;
-  }
-  .card {
-    @apply rounded-lg border border-slate-200 bg-white shadow-sm;
-  }
-  .card-body {
-    @apply p-4;
-  }
-  .badge {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap;
-  }
-  .table {
-    @apply w-full border-collapse text-sm;
-  }
-  .table th {
-    @apply border-b border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase;
-  }
-  .table td {
-    @apply border-b border-slate-100 px-3 py-2 align-top;
-  }
-  .table tbody tr:hover td {
-    @apply bg-slate-50;
-  }
-  .muted {
-    @apply text-slate-500;
-  }
+  /* Text people typed: keeps their line breaks */
   .prose-plain {
     @apply text-sm leading-relaxed break-words whitespace-pre-wrap;
+  }
+
+  /* Rendered Markdown (knowledge base) */
+  .md {
+    @apply text-sm leading-relaxed;
   }
   .md h1,
   .md h2,
   .md h3 {
-    @apply mt-4 mb-2 font-semibold text-slate-900;
+    @apply mt-5 mb-2 font-semibold tracking-tight text-foreground;
   }
   .md h1 {
     @apply text-lg;
   }
+  .md h2 {
+    @apply text-base;
+  }
   .md p {
-    @apply my-2;
+    @apply my-2.5;
   }
   .md ul {
-    @apply my-2 list-disc pl-6;
+    @apply my-2.5 list-disc pl-6;
   }
   .md ol {
-    @apply my-2 list-decimal pl-6;
+    @apply my-2.5 list-decimal pl-6;
   }
   .md code {
-    @apply rounded bg-slate-100 px-1 font-mono text-[0.85em];
+    @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em];
   }
   .md pre {
-    @apply my-2 overflow-x-auto rounded bg-slate-900 p-3 font-mono text-xs text-slate-100;
+    @apply my-3 overflow-x-auto rounded-lg bg-slate-900 p-4 font-mono text-xs text-slate-100;
   }
   .md pre code {
     @apply bg-transparent p-0 text-inherit;
   }
   .md table {
-    @apply my-2 w-full border-collapse text-sm;
+    @apply my-3 w-full border-collapse text-sm;
   }
   .md th,
   .md td {
-    @apply border border-slate-200 px-2 py-1 text-left;
+    @apply border px-3 py-1.5 text-left;
   }
   .md th {
-    @apply bg-slate-50 font-semibold;
+    @apply bg-muted/60 font-semibold;
   }
   .md hr {
-    @apply my-4 border-slate-200;
+    @apply my-5;
   }
   .md img {
-    @apply my-2 max-w-full rounded border border-slate-200;
+    @apply my-3 max-w-full rounded-lg border;
   }
   .md blockquote {
-    @apply my-2 border-l-4 border-slate-200 pl-3 text-slate-600;
+    @apply my-3 border-l-4 pl-4 text-muted-foreground;
   }
 }

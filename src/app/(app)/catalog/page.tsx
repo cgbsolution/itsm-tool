@@ -1,7 +1,9 @@
 import Link from "next/link"
 import { requireActor, can } from "@/lib/auth/session"
 import { browseCatalog } from "@/lib/catalog/queries"
-import { Badge, EmptyState, PageHeader } from "@/components/ui"
+import { EmptyState, LinkCard, PageHeader, ToneBadge } from "@/components/common"
+import { Button } from "@/components/ui/button"
+import { ShoppingBag } from "lucide-react"
 
 export const metadata = { title: "Service catalog" }
 
@@ -13,23 +15,23 @@ export default async function CatalogPage() {
     <>
       <PageHeader
         title="Service catalog"
-        subtitle="Request hardware, software and access. Each request becomes a ticket you can follow under My tickets."
+        description="Request hardware, software and access. Each request becomes a ticket you can follow under My tickets."
         actions={
           manager && (
-            <Link className="btn" href="/catalog/manage">
+            <Button asChild variant="outline"><Link href="/catalog/manage">
               Manage catalog
-            </Link>
+            </Link></Button>
           )
         }
       />
       {sections.length === 0 ? (
-        <EmptyState
+        <EmptyState framed
           title="The catalog is empty"
           action={
             manager ? (
-              <Link className="btn btn-primary" href="/catalog/manage">
+              <Button asChild><Link href="/catalog/manage">
                 Set up the catalog
-              </Link>
+              </Link></Button>
             ) : undefined
           }
         >
@@ -39,20 +41,18 @@ export default async function CatalogPage() {
         <div className="space-y-6">
           {sections.map((s) => (
             <section key={s.id} aria-labelledby={`cat-${s.id}`}>
-              <h2 id={`cat-${s.id}`}>{s.name}</h2>
-              {s.description && <p className="mt-0.5 text-sm text-slate-500">{s.description}</p>}
-              <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <h2 id={`cat-${s.id}`} className="text-base font-semibold">{s.name}</h2>
+              {s.description && <p className="mt-0.5 text-sm text-muted-foreground">{s.description}</p>}
+              <div className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {s.items.map((i) => (
-                  <Link key={i.id} href={`/catalog/${i.id}`} className="card card-body block text-inherit no-underline transition-colors hover:border-brand hover:no-underline">
-                    <div className="font-medium text-slate-900">{i.name}</div>
-                    {i.short_description && <p className="mt-1 line-clamp-3 text-sm text-slate-600">{i.short_description}</p>}
+                  <LinkCard key={i.id} href={`/catalog/${i.id}`} icon={ShoppingBag} title={i.name} description={i.short_description}>
                     {(i.requires_approval || i.visibility === "staff") && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {i.requires_approval && <Badge tone="amber">Needs approval</Badge>}
-                        {i.visibility === "staff" && <Badge tone="purple">IT staff only</Badge>}
-                      </div>
+                      <span className="mt-2 flex flex-wrap gap-1">
+                        {i.requires_approval && <ToneBadge tone="amber">Needs approval</ToneBadge>}
+                        {i.visibility === "staff" && <ToneBadge tone="purple">IT staff only</ToneBadge>}
+                      </span>
                     )}
-                  </Link>
+                  </LinkCard>
                 ))}
               </div>
             </section>

@@ -2,6 +2,10 @@
 /** Create-token form that shows the new token once, with a copy button. */
 import { startTransition, useActionState, useEffect, useRef, useState } from "react"
 import { createTokenAction, type CreateTokenState } from "./actions"
+import { FormSelect } from "@/components/common"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Field, FieldLabel } from "@/components/ui/field"
 
 export function CreateTokenForm({ users, selfId }: { users: { id: string; label: string }[]; selfId: string | null }) {
   const [state, dispatch, pending] = useActionState<CreateTokenState, FormData>(createTokenAction, null)
@@ -13,25 +17,26 @@ export function CreateTokenForm({ users, selfId }: { users: { id: string; label:
   return (
     <div className="space-y-3">
       {state?.token && (
-        <div role="status" className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-800 ring-1 ring-emerald-200">
+        <div role="status" className="rounded-md bg-emerald-50 dark:bg-emerald-500/15 p-3 text-sm text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-200 dark:ring-emerald-500/30">
           <p className="font-medium">Token created. Copy it now: it will not be shown again.</p>
           <div className="mt-2 flex gap-2">
-            <input readOnly value={state.token} className="input font-mono text-xs" aria-label="New API token" onFocus={(e) => e.currentTarget.select()} />
-            <button
+            <Input readOnly value={state.token} className="font-mono text-xs" aria-label="New API token" onFocus={(e) => e.currentTarget.select()} />
+            <Button
               type="button"
-              className="btn"
+              variant="outline"
               onClick={() => {
                 void navigator.clipboard?.writeText(state.token!).then(() => setCopied(true))
               }}
             >
               {copied ? "Copied" : "Copy"}
-            </button>
+            </Button>
           </div>
         </div>
       )}
       <form
         ref={formRef}
-        className="grid gap-3 sm:grid-cols-4"
+        inert={pending}
+        className="grid gap-5 sm:grid-cols-4"
         onSubmit={(e) => {
           e.preventDefault()
           const fd = new FormData(e.currentTarget)
@@ -39,40 +44,38 @@ export function CreateTokenForm({ users, selfId }: { users: { id: string; label:
           startTransition(() => dispatch(fd))
         }}
       >
-        <fieldset disabled={pending} className="contents">
-          <div className="sm:col-span-2">
-            <label className="label" htmlFor="token-name">
-              Name <span className="text-red-600">*</span>
-            </label>
-            <input id="token-name" name="name" required maxLength={100} className="input" placeholder="HR sync, monitoring…" />
-          </div>
-          <div>
-            <label className="label" htmlFor="token-user">
+        <Field className="sm:col-span-2">
+            <FieldLabel htmlFor="token-name">
+              Name <span className="text-red-600 dark:text-red-300">*</span>
+            </FieldLabel>
+            <Input id="token-name" name="name" required maxLength={100} placeholder="HR sync, monitoring…" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="token-user">
               Acts as
-            </label>
-            <select id="token-user" name="userId" className="input" defaultValue={selfId ?? users[0]?.id ?? ""} required>
+            </FieldLabel>
+            <FormSelect id="token-user" name="userId" defaultValue={selfId ?? users[0]?.id ?? ""} required>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.id === selfId ? `Me (${u.label})` : u.label}
                 </option>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="token-expiry">
+            </FormSelect>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="token-expiry">
               Expires after (days)
-            </label>
-            <input id="token-expiry" name="expiresDays" type="number" min={1} max={3650} className="input" placeholder="Never" />
-          </div>
+            </FieldLabel>
+            <Input id="token-expiry" name="expiresDays" type="number" min={1} max={3650} placeholder="Never" />
+          </Field>
           <div className="sm:col-span-4">
-            <button type="submit" className="btn btn-primary" disabled={pending}>
+            <Button type="submit" disabled={pending}>
               {pending ? "Creating…" : "Create token"}
-            </button>
+            </Button>
           </div>
-        </fieldset>
       </form>
       {state?.error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">
+        <p role="alert" className="rounded-md bg-red-50 dark:bg-red-500/15 px-3 py-2 text-sm text-red-700 dark:text-red-300 ring-1 ring-red-200 dark:ring-red-500/30">
           {state.error}
         </p>
       )}

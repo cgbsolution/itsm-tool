@@ -3,8 +3,8 @@ import { requirePermission } from "@/lib/auth/session"
 import { itsmOverview } from "@/lib/admin/itsm"
 import { loadTenantSettings } from "@/lib/itsm/config"
 import { listTemplatesAdmin } from "@/lib/admin/templates"
-import { PageHeader } from "@/components/ui"
-import { ItsmTabs } from "./tabs"
+import { LinkCard, PageHeader } from "@/components/common"
+import { ITSM_TABS, ItsmTabs } from "./tabs"
 
 export const metadata = { title: "ITSM settings" }
 
@@ -33,17 +33,13 @@ export default async function ItsmIndexPage() {
   ]
   return (
     <>
-      <PageHeader title="ITSM settings" subtitle={`Service management configuration for ${actor.tenant.name}`} back={{ href: "/admin", label: "Administration" }} />
+      <PageHeader title="ITSM settings" description={`Service management configuration for ${actor.tenant.name}`} back={{ href: "/admin", label: "Administration" }} />
       <ItsmTabs />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((k) => (
-          <Link key={k.href} href={k.href} className="block text-inherit no-underline hover:no-underline">
-            <div className="card card-body h-full transition-colors hover:border-slate-300">
-              <div className="font-medium text-slate-900">{k.title}</div>
-              <div className="mt-1 text-sm text-slate-700">{k.value}</div>
-              <p className="mt-1 text-xs text-slate-500">{k.text}</p>
-            </div>
-          </Link>
+          <LinkCard key={k.href} href={k.href} icon={ITSM_TABS.find((t) => k.href.endsWith(`/${t.key}`))?.icon} title={k.title} description={k.text}>
+            <span className="mt-2 block text-xs font-medium text-link">{k.value}</span>
+          </LinkCard>
         ))}
       </div>
     </>

@@ -15,7 +15,8 @@ export async function boot() {
       const { registerAll } = await import("@/lib/jobs/handlers")
       const { startWorker } = await import("@/lib/jobs/worker")
       registerAll()
-      startWorker()
+      // serverless copies run jobs after a request instead (runWorkerPass)
+      if (!config.serverless()) startWorker()
     }
   } catch (err) {
     log.error("boot.failed", { err })
