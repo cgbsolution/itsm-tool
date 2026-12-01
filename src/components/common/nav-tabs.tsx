@@ -15,6 +15,8 @@ export function NavTabs({ items, className, label = "Sections" }: { items: NavTa
             key={href}
             href={href}
             scroll={false}
+            // a link that only changes the query stays on this page, so there is no skeleton to preload
+            prefetch={href.includes("?") ? false : undefined}
             data-slot="tabs-trigger"
             aria-current={active ? "page" : undefined}
             className={cn(

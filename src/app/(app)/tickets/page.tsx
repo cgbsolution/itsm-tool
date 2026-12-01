@@ -90,7 +90,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   const sortLink = (label: string, sort: string | undefined) => {
     const active = sp.sort === sort || (!sp.sort && !sort)
     return (
-      <Link href={`/tickets${qs(base, { sort })}`} scroll={false} data-slot="sort" className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground!")}>
+      <Link href={`/tickets${qs(base, { sort })}`} scroll={false} prefetch={false} data-slot="sort" className={cn("inline-flex items-center gap-1 hover:text-foreground", active && "text-foreground!")}>
         {label}
         <ArrowDown className={cn("size-3.5", !active && "opacity-30")} aria-hidden />
       </Link>

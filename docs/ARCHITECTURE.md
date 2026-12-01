@@ -16,7 +16,7 @@
 
 One container image runs everything: the UI, both APIs and the background worker. Several replicas
 can run against the same database; the queue and schedules are replica-safe. There is no
-cloud dependency. Fonts are system fonts, nothing is fetched at build or run time, and the licence
+cloud dependency. The font (Inter, OFL licence) is bundled, so nothing is fetched at build or run time, and the licence
 is verified offline.
 
 ## Key decisions (and the gap-assessment findings they answer)
@@ -59,9 +59,27 @@ is verified offline.
 | `src/lib/files/` | Storage, type sniffing, ClamAV |
 | `src/app/(auth)/` | Sign-in, MFA, reset and invite pages |
 | `src/app/(app)/` | The application (dashboard, tickets, approvals, catalog, KB, CMDB, endpoints, patches, reports, admin) |
+| `src/components/`, `src/layout/` | shadcn/ui primitives, page building blocks, sidebar and header (see CONVENTIONS.md) |
 | `src/app/api/` | REST API, agent API, downloads, exports, OIDC, health |
 | `agent/` | Windows and Linux agents |
 | `scripts/` | Migrate, seed, licence tool, backups, legacy import |
+
+## Running on Vercel (or another serverless host)
+
+The product is built for one long-running server, but it also runs on serverless hosts. There
+(`VERCEL` or `AWS_LAMBDA_FUNCTION_NAME` is set) it adapts by itself:
+
+- **Database:** a Supabase *session* pooler URL (port 5432) becomes the *transaction* pooler (port 6543).
+  The session pooler refuses connections beyond 15 in total (`EMAXCONNSESSION`), which a few app copies use up.
+  The transaction pooler shares its connections between many clients. It keeps `search_path` and never shares a
+  connection between clients with different search paths. Idle connections close within seconds, and a refused
+  or dropped connection is retried for a few seconds (`src/lib/db/retry.ts`).
+- **Region:** `vercel.json` runs the app in Mumbai (`bom1`), next to the database (`ap-south-1`). Keep the two together:
+  far apart, every query adds a long network delay. If the database moves, change this too.
+- **Background jobs:** there is no timer. The notification check that open browsers make once a minute also runs a pass
+  over the queue after its response is sent. **With nobody signed in, jobs wait** (SLA checks, email, deployments). For
+  jobs that must run around the clock, use a normal server.
+- **Files:** uploads use local disk (`STORAGE_DIR`), which serverless hosts do not keep.
 
 ## Security model in one paragraph
 

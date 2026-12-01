@@ -39,6 +39,13 @@ await tx(async (db) => { …; await q(…, […], db) })   // pass `db` to every
 - `numeric` and `bigint` come back as JS numbers, `date` as `'YYYY-MM-DD'` strings, and
   `timestamptz` as `Date`.
 - Unique violations: `isUniqueViolation(err)` → throw a friendly `AppError`.
+- **Cast a parameter that is used more than once in a statement** (`$2::int >= $3::int`). PostgreSQL works out each
+  use separately, and fails with `42P08 inconsistent types deduced` when they differ. Only running the statement
+  shows this, so cover new writes with an integration test.
+- **No session state between queries outside `tx()`:** no session advisory locks (use `pg_advisory_xact_lock`), `SET`,
+  temporary tables or `LISTEN`. Behind a transaction pooler, the next query may use another connection.
+- **Keep round trips low.** Each query in a row adds the full network delay to the database. Use one query
+  or `Promise.all`, not one `await` after another. The session and ITSM config each take one query.
 
 ## Who is acting
 
@@ -93,20 +100,42 @@ export async function saveThing(id: string, _: FormState, fd: FormData): Promise
 
 ## UI
 
-- Primitives are in `src/components/ui.tsx`: `PageHeader` (title, subtitle, actions, back), `Card`
-  (title, actions), `Badge` (tone), `StatusBadge`, `PriorityBadge`, `Field`, `EmptyState`, `Stat`,
-  `Tabs`, `Pagination`, `KeyValues`, `When`, and `qs()` for filter links.
-- Client components are in `src/components/client.tsx`: `ActionForm`, `SubmitButton`, `CategoryPicker`,
-  `PriorityPicker`. Write new client components only when needed, with `"use client"`, in the module folder.
-- CSS classes: `btn btn-primary btn-danger btn-ghost btn-sm`, `input`, `label`, `hint`, `card card-body`,
-  `table`, `badge`, `muted`, `prose-plain` (pre-wrapped user text), and `md` (rendered Markdown).
-  Tailwind utilities are fine. Brand colour is `bg-brand` / `text-brand`.
-- Lists use a GET `<form>` for filters (no client state), a `table` in a `card`, and `Pagination`.
+Everything is built from **shadcn/ui** (new-york style, `components.json`). Do not write raw `<input>`,
+`<select>`, `<textarea>`, `<button>` or `<table>` in a page. Hidden inputs and the colour picker are the
+only exceptions.
+
+| Where | What |
+|---|---|
+| `src/components/ui/` | shadcn primitives: `Button`, `Input`, `Textarea`, `Checkbox`, `RadioGroup`, `Table`, `Dialog`, … |
+| `src/components/common/` | Page building blocks made from them (import from `@/components/common`) |
+| `src/components/client.tsx` | `ActionForm`, `SubmitButton`, `FormDialog`, `CategoryPicker`, `PriorityPicker` |
+| `src/components/common/filter-bar.tsx` | `FilterBar`, `SearchField` (client, imported from this file) |
+| `src/layout/` | Sidebar, header, account and notification menus |
+
+- **Page:** return a fragment whose first child is `PageHeader` (`title`, `description`, `actions`, `back`).
+  The layout puts `gap-6` between blocks, so do not add outer margins. Record pages use `variant="hero"`.
+- **List page:** one `DataCard` with `toolbar={<FilterBar>…}`, a `Table`, and `footer={<TableFooterBar …/>}`. Filters
+  apply without reloading the page. Put values to keep, such as the sort order, in hidden inputs.
+- **Card:** `SectionCard` (`icon`, `tone`, `title`, `description`, `actions`, `footer`; use `flush` for tables).
+  Also `StatCard`, `LinkCard`, `EmptyState` (use `framed` outside a card), `KeyValues`, `NavTabs`, `Disclosure`, `Note`.
+- **Form:** `FormField` (label, hint, required) around a control. `FormSelect` is written like a native select,
+  with `<option>` children. It accepts an empty value and gets a search box for long lists. A disabled option with an
+  empty value is the placeholder. For several values, use a group of `Checkbox`es with the same name.
+- **Dialog:** put an `ActionForm` inside `FormDialog`, which closes when the action succeeds. `confirm="…"` on an
+  `ActionForm` asks first. Success messages are toasts; errors stay in the form.
+- **Badges:** `StatusBadge`, `PriorityBadge`, `TypeBadge`, `SlaBadge`, `ToneBadge` (`tone`), and `RefPill` for record numbers.
+- **Colours:** use theme tokens (`bg-card`, `bg-muted`, `text-muted-foreground`, `border`, `text-link`, `bg-brand-50` …),
+  never `slate-*`, `gray-*` or `white`, so dark mode and each tenant's brand colour work. Every `brand-*` shade is
+  mixed from `--brand`. Status colours need a `dark:` twin.
+- **Links** without a `data-slot` look like text links. Give a link you style yourself (a card, a chip) a
+  `data-slot`. In long lists and on links that only change the query, use `prefetch={false}`.
+- **Loading:** each section has its own `loading.tsx`. Next.js resets one only when the part of the address right below it
+  changes, so a new section with sub-pages needs its own, or its links look frozen on a slow connection. Wrap slow, independent
+  blocks in `<Suspense>` (see the dashboard).
+- **Errors:** `src/app/(app)/error.tsx` keeps the sidebar and offers "Try again".
 - Never render user HTML. Render user text as text (`prose-plain`). Markdown goes through the safe
   renderer in `src/lib/kb/markdown.ts`.
-- The sidebar links already exist (`src/app/(app)/layout.tsx`): `/cmdb`, `/endpoints`, `/patches`,
-  `/patches/deployments`, `/catalog`, `/kb`, `/reports`, `/reports/audit`, `/admin`,
-  `/changes/calendar`, `/search`.
+- The sidebar links are in `src/app/(app)/layout.tsx`.
 
 ## Cross-cutting services
 

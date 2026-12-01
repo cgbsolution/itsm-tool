@@ -118,8 +118,8 @@ export async function passwordLogin(emailInput: string, password: string, ip: st
   if (!ok) {
     const failures = user.failed_logins + 1
     await exec(
-      `update users set failed_logins = $2,
-              locked_until = case when $2 >= $3 then now() + make_interval(mins => $4) else locked_until end
+      `update users set failed_logins = $2::int,
+              locked_until = case when $2::int >= $3::int then now() + make_interval(mins => $4) else locked_until end
         where id = $1`,
       [user.id, failures, MAX_FAILURES, LOCK_MINUTES]
     )

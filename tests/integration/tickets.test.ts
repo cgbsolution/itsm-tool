@@ -57,6 +57,34 @@ describe.skipIf(!reachable)("ticket service (integration)", () => {
     await pool().end()
   })
 
+  it("restarts the running SLA clocks when the priority changes", async () => {
+    const t = await tickets.createTicket(actors.meera, { type: "incident", subject: "Priority change", impact: "low", urgency: "low" })
+    expect(t.priority).toBe("low")
+    const before = await q<{ kind: string }>("select kind from ticket_sla where ticket_id = $1 and status = 'active'", [t.id])
+    expect(before.length).toBeGreaterThan(0)
+
+    const changed = await tickets.updateTicket(actors.admin, t.id, t.version, { priority: "critical" })
+    expect(changed.priority).toBe("critical")
+    const after = await q<{ kind: string; status: string; breached: boolean; breached_at: Date | null }>(
+      "select kind, status, breached, breached_at from ticket_sla where ticket_id = $1",
+      [t.id]
+    )
+    const kinds = (status: string) => after.filter((c) => c.status === status).map((c) => c.kind).sort()
+    expect(kinds("cancelled")).toEqual(before.map((c) => c.kind).sort())
+    expect(kinds("active")).toEqual(before.map((c) => c.kind).sort())
+    expect(after.every((c) => !c.breached && c.breached_at === null)).toBe(true)
+
+    // raised long ago: the new deadline has already passed, so the new clocks start as breached
+    await exec("update tickets set created_at = now() - interval '30 days' where id = $1", [t.id])
+    await tickets.updateTicket(actors.admin, t.id, changed.version, { priority: "high" })
+    const late = await q<{ breached: boolean; same: boolean }>(
+      "select breached, breached_at = due_at as same from ticket_sla where ticket_id = $1 and status = 'active'",
+      [t.id]
+    )
+    expect(late.length).toBe(before.length)
+    expect(late.every((c) => c.breached && c.same)).toBe(true)
+  })
+
   it("runs an incident through its lifecycle with SLA pause/resume", async () => {
     const t = await tickets.createTicket(actors.meera, { type: "incident", subject: "Printer offline", impact: "low", urgency: "high" })
     expect(t.number).toMatch(/^INC\d{7}$/)

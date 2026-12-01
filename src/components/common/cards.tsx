@@ -129,7 +129,7 @@ export function TableFooterBar({
         <Pagination className="mx-0 w-auto">
           <PaginationContent>
             <PaginationItem>
-              <PaginationPrevious href={href(Math.max(1, page - 1))} scroll={false} aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} className={cn(page <= 1 && off)} />
+              <PaginationPrevious href={href(Math.max(1, page - 1))} scroll={false} prefetch={false} aria-disabled={page <= 1} tabIndex={page <= 1 ? -1 : undefined} className={cn(page <= 1 && off)} />
             </PaginationItem>
             <PaginationItem>
               <span className="flex h-9 min-w-[72px] items-center justify-center rounded-md border bg-background px-3 text-sm font-medium tabular-nums">
@@ -137,7 +137,7 @@ export function TableFooterBar({
               </span>
             </PaginationItem>
             <PaginationItem>
-              <PaginationNext href={href(Math.min(pages, page + 1))} scroll={false} aria-disabled={page >= pages} tabIndex={page >= pages ? -1 : undefined} className={cn(page >= pages && off)} />
+              <PaginationNext href={href(Math.min(pages, page + 1))} scroll={false} prefetch={false} aria-disabled={page >= pages} tabIndex={page >= pages ? -1 : undefined} className={cn(page >= pages && off)} />
             </PaginationItem>
           </PaginationContent>
         </Pagination>

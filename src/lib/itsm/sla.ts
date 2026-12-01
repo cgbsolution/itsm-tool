@@ -120,7 +120,8 @@ export async function onPriorityChange(db: Db, t: SlaTicket, config: ItsmConfig,
     await exec(
       `insert into ticket_sla (tenant_id, ticket_id, kind, policy_id, group_id, target_minutes, business_hours, warn_percent, started_at, due_at, paused_minutes,
                                breached, breached_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $10 < $12, case when $10 < $12 then $10 else null end)`,
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::timestamptz, $11,
+               $10::timestamptz < $12::timestamptz, case when $10::timestamptz < $12::timestamptz then $10::timestamptz end)`,
       [t.tenant_id, t.id, r.kind, p.id, r.kind.startsWith("ola") ? t.assignment_group_id : null, minutes, p.business_hours, p.warn_percent, start, due, r.paused_minutes || 0, now],
       db
     )
