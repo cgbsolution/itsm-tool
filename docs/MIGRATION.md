@@ -1,10 +1,77 @@
 # Migrating data from the old helpdesk
 
-The old helpdesk ran on Supabase (PostgreSQL + GoTrue auth + Storage). This product imports
-its data from **pg_dump files**, so the import never connects to the old production
-project. The dump folder is mounted read-only. Nothing in the old project is changed.
+The old helpdesk runs on Supabase (PostgreSQL + GoTrue auth + Storage). Its data can be copied
+straight from the live project (current setup, below) or imported from **pg_dump files**.
+Either way the old project is only ever read. Nothing in it is changed.
 
-## Quickest: pull straight from the live project
+## Current setup: this product's own Supabase project
+
+Since 30 Nov 2026 the app uses its own Supabase project (`DATABASE_URL` in `.env`), separate from
+the old helpdesk's project:
+
+| Schema | Contents |
+|---|---|
+| `itsm` (`DATABASE_SCHEMA`) | This product's tables. |
+| `legacy` | An exact copy of the old helpdesk: every `public` table, the login accounts (`auth_users`, `auth_identities`), every stored file with its contents (`storage_files`), the bucket settings (`storage_buckets`), and the scheduled job with its run history (`cron_job`, `cron_job_run_details`). `database_objects` holds the definitions of the constraints, indexes, column defaults, functions, triggers, policies, row-level security settings, privileges, realtime tables and extensions, as text. These are records only: nothing is scheduled or switched on here. |
+| `auth` | Supabase Authentication: the same login accounts, with the same ids and passwords. This product does not use them (people sign in against `itsm.users`). |
+| `public` | Empty. Keep it that way: the project's publishable key can reach `public` through Supabase's API. |
+
+**Left out on purpose:** sign-in sessions, refresh tokens and one-time tokens (password reset, email
+change, …). They could let someone into the live old helpdesk. Live realtime subscriptions are not
+copied either, nor are Supabase's own migration records (each project has its own). The `itsm` schema in
+the old project is this product's earlier setup (see below), not old helpdesk data. The files are not in
+this project's own Storage: adding them there needs the project's secret key.
+
+**Keep the old triggers and scheduled job switched off here.** `on_auth_user_created` runs
+`handle_new_user` for every new account. The `sla-check` job calls a web address saved in the old
+project's Vault. Turn off new sign-ups in Supabase (Authentication settings): nothing here needs them.
+
+Supabase's API roles have no access to `itsm` or `legacy` (checked with the publishable key). Do not add
+either schema to "Exposed schemas" in the Supabase API settings.
+
+**`legacy` holds personal data that `itsm` leaves out** (dates of birth, home addresses) as well as
+password hashes. If the copy is not needed after cut-over, remove it: `drop schema legacy cascade;`.
+
+- **Connection:** the Supabase session pooler (IPv4; the direct host is IPv6-only), with TLS verified
+  against Supabase's root CA, kept in the repository at `db/certs/supabase-prod-ca-2021.crt`. `DATABASE_POOL_MAX=5`
+  keeps the number of open connections small.
+- **Pick up new records and changed tickets from the old helpdesk** (the app can stay open):
+
+  ```powershell
+  npm run legacy:clone -- --env-file "E:\cgb-code\CGB-Helpdesk-latest\.env"
+  npm run legacy:import -- --timezone Asia/Kolkata --refresh
+  ```
+
+  1. `legacy:clone` replaces the `legacy` copy with a fresh one. It reads the old project in one
+     read-only snapshot and saves the copy only if the row count and checksum of every table, and the
+     checksum of every file, match the original. It refuses to run if `DATABASE_URL` is the old project.
+     Add `--dry-run` to check without saving. It also sets the old project's logins in this project's
+     Supabase Authentication to their current state there, including the password. Other logins are
+     not touched, and none are deleted.
+  2. `legacy:import` adds records it has not seen (same UUID) from the copy to `itsm`. With `--refresh`
+     it also updates tickets that changed in the old helpdesk and rebuilds their SLA clocks. Tickets
+     edited or replied to here are never overwritten (`tickets_edited_here_kept` counts them all, changed
+     or not). Other records that already exist, such as people (including a new password or a block) and
+     assets, are **not** updated: they keep their earlier state in `itsm`. `legacy` always has the state
+     at the last clone.
+  3. For new attachments, also run `fetch-attachments.ts` (step 5 below). The app keeps attachment files
+     on disk in `STORAGE_DIR`, not in Supabase: back up that folder as well as the database.
+- **Copied on 30 Nov 2026 (17:37 IST):** `legacy`: 30 tables, 20,020 rows (13,125 of them scheduled-job
+  runs) and 11 files, all identical to the original, plus 340 definitions. Supabase Authentication: all
+  83 logins. `itsm`: 2 tenants, 12 organisations, 82 people (all with their password), 69 tickets, 172
+  history entries from the old helpdesk, 48 assignment records, 7 comments, 102 categories, 1,932 CIs
+  and 7 of 7 ticket attachments. 4 of the 11 stored files have no attachment record, so they are only
+  in `legacy`. One login has no profile, so it is in `legacy` and Supabase Authentication but cannot
+  sign in to this product.
+
+**Earlier setup (26–30 Nov 2026):** the app's `itsm` schema was inside the old helpdesk's own database.
+That schema is still there but no longer used. Once the new setup is accepted, remove it from the **old**
+project with `drop schema itsm cascade;`. The old helpdesk does not use it.
+
+To share another application's database again, set `DATABASE_URL` to it and keep `DATABASE_SCHEMA` set.
+Without a `legacy` copy there, `legacy:import` reads the old tables from `public`.
+
+## Pull from the live project into a separate database
 
 While the old Supabase project is still running, one command does steps 1–6 below:
 

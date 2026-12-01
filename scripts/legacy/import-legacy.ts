@@ -1,14 +1,18 @@
 /**
  * Imports the old helpdesk (Supabase) data into this database.
  *
- *   npm run legacy:stage -- -DumpDir "<folder with .dump files>"   # restores dumps into a throwaway container
- *   npm run legacy:import -- --timezone Asia/Kolkata [--dry-run]
+ *   npm run legacy:clone -- --env-file "<old helpdesk .env>"       # copies the live project into schema "legacy"
+ *   (or: npm run legacy:stage -- -DumpDir "<folder with .dump files>", which restores dumps into a throwaway container)
+ *   npm run legacy:import -- --timezone Asia/Kolkata [--refresh] [--dry-run]
  *
- * Source: LEGACY_DATABASE_URL, or the URL written by stage-legacy.ps1 to data/legacy-staging-url.txt.
+ * Source: LEGACY_DATABASE_URL, or the URL written by stage-legacy.ps1 to data/legacy-staging-url.txt,
+ * or this database itself: the copy made by legacy:clone, else the old tables in `public`.
  * Target: DATABASE_URL.
  *
  * - Keeps the original UUIDs, so references stay intact and re-running is safe (rows that
  *   already exist are skipped).
+ * - --refresh also updates tickets that changed in the old helpdesk since they were imported.
+ *   Tickets edited or replied to here are never overwritten.
  * - Passwords: bcrypt hashes from auth.users are carried over, so people keep their passwords.
  * - Personal-data minimisation: date of birth, home addresses, postal code and country are
  *   NOT imported (not needed for IT service management).
@@ -33,14 +37,26 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined
 }
 const DRY = process.argv.includes("--dry-run")
+const REFRESH = process.argv.includes("--refresh")
 const TZ = arg("timezone") ?? "Asia/Kolkata"
 if (!isValidTimeZone(TZ)) throw new Error(`Unknown time zone ${TZ}`)
 
-function legacyUrl(): string {
-  if (process.env.LEGACY_DATABASE_URL) return process.env.LEGACY_DATABASE_URL
+/** The schema legacy:clone copies the old helpdesk into (see clone-legacy.ts). */
+const ARCHIVE = "legacy"
+
+function legacySource(): { url: string; sameDatabase: boolean } {
+  if (process.env.LEGACY_DATABASE_URL) {
+    console.log("Reading the old data from LEGACY_DATABASE_URL.")
+    return { url: process.env.LEGACY_DATABASE_URL, sameDatabase: false }
+  }
   const f = "data/legacy-staging-url.txt"
-  if (fs.existsSync(f)) return fs.readFileSync(f, "utf8").trim()
-  throw new Error("Set LEGACY_DATABASE_URL or run `npm run legacy:stage` first")
+  if (fs.existsSync(f)) {
+    console.log("Reading the old data from the staging container.")
+    return { url: fs.readFileSync(f, "utf8").trim(), sameDatabase: false }
+  }
+  // the old data is in this database: a copy made by legacy:clone, or the old helpdesk's own tables
+  if (process.env.DATABASE_SCHEMA && process.env.DATABASE_URL) return { url: process.env.DATABASE_URL, sameDatabase: true }
+  throw new Error("Run `npm run legacy:clone` or `npm run legacy:stage` first, or set LEGACY_DATABASE_URL")
 }
 
 type Row = Record<string, any>
@@ -52,11 +68,32 @@ const PRIORITIES = ["low", "medium", "high", "critical"]
 const level = (v: unknown) => (typeof v === "string" && LEVELS.includes(v.toLowerCase()) ? v.toLowerCase() : null)
 const priority = (v: unknown) => (typeof v === "string" && PRIORITIES.includes(v.toLowerCase()) ? v.toLowerCase() : "medium")
 const ROLES = ["user", "engineer", "admin", "superadmin"]
+const TYPES = ["incident", "service_request", "problem", "change"]
+const CHANGE_TYPES = ["standard", "normal", "emergency"]
 const CONDITIONS = ["new", "good", "fair", "poor", "damaged"]
 const EMAIL = /^[^@\s]+@[^@\s]+$/
 
+/** Ticket columns --refresh compares with the old helpdesk (not the SLA results, which this product keeps up to date itself). */
+const REFRESH_COMPARED = [
+  "ticket_type", "status", "subject", "description", "requester_id", "requester_name", "contact", "location", "category_id", "category",
+  "sub_category", "impact", "urgency", "priority", "assignee_id", "assigned_at", "close_comment", "hold_reason", "hold_started_at", "hold_until",
+  "legacy", "root_cause", "workaround", "known_error", "change_type", "risk", "implementation_plan", "backout_plan", "planned_start", "planned_end",
+]
+const REFRESH_SET = [
+  ...REFRESH_COMPARED, "first_response_at", "resolved_at", "closed_at", "sla_response_due", "sla_resolution_due", "sla_response_breached",
+  "sla_resolution_breached", "sla_business_hours", "updated_at",
+]
+const ON_CONFLICT_REFRESH = `
+         on conflict (id) do update set ${REFRESH_SET.map((c) => `${c} = excluded.${c}`).join(", ")}
+          where (${REFRESH_COMPARED.map((c) => `tickets.${c}`).join(", ")}) is distinct from (${REFRESH_COMPARED.map((c) => `excluded.${c}`).join(", ")})`
+
 async function main() {
-  const legacy = new pg.Pool({ connectionString: legacyUrl(), max: 2 })
+  // The old data is only ever read, in one read-only snapshot: it may be the live database the
+  // old helpdesk still uses, and Postgres itself then refuses any write on this connection.
+  const source = legacySource()
+  const legacy = new pg.Client({ connectionString: source.url })
+  await legacy.connect()
+  await legacy.query("begin isolation level repeatable read read only")
   const L = async (sql: string, params: unknown[] = []) => (await legacy.query(sql, params)).rows as Row[]
   const tableExists = async (schema: string, table: string) =>
     (await L("select 1 from information_schema.tables where table_schema = $1 and table_name = $2", [schema, table])).length > 0
@@ -64,24 +101,39 @@ async function main() {
   await migrate()
 
   // ── read everything (the dataset is small; streaming is not needed) ──
-  const hasTenants = await tableExists("public", "tenants")
-  const tenants = hasTenants ? await L("select id, name, slug, status, created_at from public.tenants order by created_at") : []
-  const hasAuth = await tableExists("auth", "users")
+  const cloned = source.sameDatabase && (await tableExists(ARCHIVE, "auth_users"))
+  const old = cloned ? ARCHIVE : "public"
+  const [authSchema, authTable] = cloned ? [ARCHIVE, "auth_users"] : ["auth", "users"]
+  if (source.sameDatabase) console.log(`Reading the old data from schema "${old}" of this database.`)
+  const hasTenants = await tableExists(old, "tenants")
+  const tenants = hasTenants ? await L(`select id, name, slug, status, created_at from ${old}.tenants order by created_at`) : []
+  const hasAuth = await tableExists(authSchema, authTable)
   const users = await L(
     `select p.*, ${hasAuth ? "a.encrypted_password, a.banned_until, a.deleted_at, a.last_sign_in_at" : "null as encrypted_password, null as banned_until, null as deleted_at, null as last_sign_in_at"}
-       from public.users p ${hasAuth ? "left join auth.users a on a.id = p.id" : ""} order by p.created_at nulls first, p.id`
+       from ${old}.users p ${hasAuth ? `left join ${authSchema}.${authTable} a on a.id = p.id` : ""} order by p.created_at nulls first, p.id`
   )
-  const orgs = await L("select * from public.organizations order by created_at nulls first")
-  const tickets = await L("select * from public.tickets order by created_at nulls first, id")
-  const messages = await L("select * from public.ticket_messages order by created_at nulls first")
-  const activity = await L("select * from public.ticket_activity order by created_at nulls first")
-  const assignments = await L("select * from public.ticket_assignments order by assigned_at nulls first")
-  const attachments = await L("select * from public.ticket_attachments order by created_at nulls first")
-  const links = (await tableExists("public", "ticket_links")) ? await L("select * from public.ticket_links") : []
-  const assets = await L("select * from public.assets order by created_at nulls first, id")
-  const details = await L("select * from public.asset_details order by created_at nulls first")
-  const assetAssign = await L("select * from public.asset_assignments order by assigned_at nulls first")
-  const assetTickets = await L("select * from public.asset_tickets")
+  const orgs = await L(`select * from ${old}.organizations order by created_at nulls first`)
+  const tickets = await L(`select * from ${old}.tickets order by created_at nulls first, id`)
+  const messages = await L(`select * from ${old}.ticket_messages order by created_at nulls first`)
+  const activity = await L(`select * from ${old}.ticket_activity order by created_at nulls first`)
+  const assignments = await L(`select * from ${old}.ticket_assignments order by assigned_at nulls first`)
+  const attachments = await L(`select * from ${old}.ticket_attachments order by created_at nulls first`)
+  const links = (await tableExists(old, "ticket_links")) ? await L(`select * from ${old}.ticket_links`) : []
+  const assets = await L(`select * from ${old}.assets order by created_at nulls first, id`)
+  const details = await L(`select * from ${old}.asset_details order by created_at nulls first`)
+  const assetAssign = await L(`select * from ${old}.asset_assignments order by assigned_at nulls first`)
+  const assetTickets = await L(`select * from ${old}.asset_tickets`)
+  // configuration added by the old helpdesk's ITSM upgrade (absent in older dumps)
+  const optional = async (table: string, sql: string) => ((await tableExists(old, table)) ? L(sql) : [])
+  const legacyCategories = await optional("ticket_categories", `select * from ${old}.ticket_categories order by sort_order, created_at nulls first`)
+  const legacyMatrix = await optional("priority_matrix", `select * from ${old}.priority_matrix`)
+  const legacySettings = await optional(
+    "tenant_settings",
+    `select tenant_id, timezone, work_days, work_start::text as work_start, work_end::text as work_end, holidays::text[] as holidays from ${old}.tenant_settings`
+  )
+  const legacyCounters = await optional("tenant_counters", `select * from ${old}.tenant_counters`)
+  const legacySla = await optional("sla_policies", `select * from ${old}.sla_policies`)
+  await legacy.query("commit")
   await legacy.end()
 
   const singleTenant = tenants.length === 1 ? tenants[0].id : null
@@ -91,11 +143,13 @@ async function main() {
   await tx(async (db) => {
     // ── tenants ──
     const tenantIds: string[] = []
+    const newTenants = new Set<string>()
     if (tenants.length) {
       for (const t of tenants) {
         const exists = await q1("select 1 from tenants where id = $1", [t.id], db)
         if (!exists) {
           await createTenant(t.name, { id: t.id, slug: t.slug, timezone: TZ, slaProfile: "legacy" }, db)
+          newTenants.add(t.id)
           bump("tenants")
         } else {
           await seedTenantDefaults(db, t.id, { timezone: TZ, slaProfile: "legacy" })
@@ -108,6 +162,102 @@ async function main() {
       tenantIds.push(existing?.id ?? (await createTenant(tenantName!, { timezone: TZ, slaProfile: "legacy" }, db)))
     }
     const tenantOf = (r: Row): string => r.tenant_id ?? singleTenant ?? tenantIds[0]
+
+    // ── tenant configuration from the old ITSM upgrade. Applied only to tenants created by this
+    //    run, so re-running never overwrites changes made here later. ──
+    for (const s of legacySettings) {
+      if (!newTenants.has(s.tenant_id)) continue
+      const days = Array.isArray(s.work_days) ? [...new Set(s.work_days.map(Number).filter((d: number) => Number.isInteger(d) && d >= 0 && d <= 6))] : []
+      const hoursOk = typeof s.work_start === "string" && typeof s.work_end === "string" && s.work_end > s.work_start
+      const holidays = Array.isArray(s.holidays) ? s.holidays.filter((d: unknown) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)) : null
+      await exec(
+        `update tenant_settings set timezone = coalesce($2, timezone), work_days = coalesce($3::smallint[], work_days),
+                work_start = coalesce($4::time, work_start), work_end = coalesce($5::time, work_end),
+                holidays = coalesce($6::date[], holidays), updated_at = now()
+          where tenant_id = $1`,
+        [s.tenant_id, s.timezone && isValidTimeZone(s.timezone) ? s.timezone : null, days.length ? days : null, hoursOk ? s.work_start : null, hoursOk ? s.work_end : null, holidays],
+        db
+      )
+      bump("tenant_calendars")
+    }
+    for (const m of legacyMatrix) {
+      const p = typeof m.priority === "string" && PRIORITIES.includes(m.priority.toLowerCase()) ? m.priority.toLowerCase() : null
+      if (!newTenants.has(m.tenant_id) || !level(m.impact) || !level(m.urgency) || !p) continue
+      await exec(
+        `insert into priority_matrix (tenant_id, impact, urgency, priority) values ($1, $2, $3, $4)
+         on conflict (tenant_id, impact, urgency) do update set priority = excluded.priority`,
+        [m.tenant_id, level(m.impact), level(m.urgency), p],
+        db
+      )
+      bump("priority_matrix_cells")
+    }
+    const minutes = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 525_600
+    for (const s of legacySla) {
+      const p = typeof s.priority === "string" && PRIORITIES.includes(s.priority.toLowerCase()) ? s.priority.toLowerCase() : null
+      const type = TYPES.includes(s.ticket_type) ? (s.ticket_type as string) : null
+      if (!newTenants.has(s.tenant_id) || !p || (s.ticket_type && !type) || !minutes(s.response_minutes) || !minutes(s.resolution_minutes)) continue
+      const v = [s.tenant_id, type, p, s.response_minutes, s.resolution_minutes, !!s.business_hours]
+      // a policy without a type applies to every type, so it also replaces the seeded per-type targets
+      await exec(
+        `update sla_policies set response_minutes = $4, resolution_minutes = $5, business_hours = $6, updated_at = now()
+          where tenant_id = $1 and kind = 'sla' and group_id is null and priority = $3 and ($2::text is null or ticket_type = $2::text)`,
+        v,
+        db
+      )
+      await exec(
+        `insert into sla_policies (tenant_id, kind, ticket_type, priority, response_minutes, resolution_minutes, business_hours)
+         select $1::uuid, 'sla', $2::text, $3::text, $4::int, $5::int, $6::boolean
+          where not exists (select 1 from sla_policies where tenant_id = $1::uuid and kind = 'sla' and group_id is null
+                               and priority = $3::text and ticket_type is not distinct from $2::text)`,
+        v,
+        db
+      )
+      bump("sla_policies")
+    }
+    // the old category tree replaces the seeded default categories (same ids; parents before children)
+    for (const tid of newTenants) {
+      let pending = legacyCategories.filter((c) => c.tenant_id === tid)
+      if (!pending.length) continue
+      await exec("delete from ticket_categories where tenant_id = $1", [tid], db)
+      const mapped = new Map<string, string>()
+      while (pending.length) {
+        const later: Row[] = []
+        for (const c of pending) {
+          if (c.parent_id && !mapped.has(c.parent_id)) {
+            later.push(c)
+            continue
+          }
+          const name = String(c.name ?? "").trim().slice(0, 100)
+          if (!name) continue
+          const parent = c.parent_id ? mapped.get(c.parent_id)! : null
+          const types = Array.isArray(c.ticket_types) ? c.ticket_types.filter((x: string) => TYPES.includes(x)) : []
+          const row = await q1<{ id: string }>(
+            `insert into ticket_categories (id, tenant_id, parent_id, name, ticket_types, sort_order, is_active, created_at)
+             values ($1, $2, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now())) on conflict do nothing returning id`,
+            [c.id, tid, parent, name, types.length ? types : null, Number.isInteger(c.sort_order) ? c.sort_order : 0, c.is_active !== false, c.created_at],
+            db
+          )
+          if (row) {
+            mapped.set(c.id, row.id)
+            bump("categories")
+          } else {
+            // same name twice at one level: merge into the first
+            const same = await q1<{ id: string }>(
+              "select id from ticket_categories where tenant_id = $1 and parent_id is not distinct from $2::uuid and lower(name) = lower($3)",
+              [tid, parent, name],
+              db
+            )
+            if (same) mapped.set(c.id, same.id)
+            bump("categories_merged_duplicates")
+          }
+        }
+        if (later.length === pending.length) {
+          bump("categories_without_parent", later.length)
+          break
+        }
+        pending = later
+      }
+    }
 
     // ── organisations ──
     for (const o of orgs) {
@@ -214,6 +364,8 @@ async function main() {
     const closedAt = new Map<string, Date>()
     for (const a of activity) if (a.action === "closed" && a.created_at) closedAt.set(a.ticket_id, new Date(a.created_at))
     const ticketIds = new Set<string>()
+    const refreshed = new Set<string>()
+    const activityIds = activity.map((a) => a.id as string)
     const counters = new Map<string, number>()
     const typeOf = (t: Row) => (["incident", "service_request", "problem", "change"].includes(t.ticket_type) ? t.ticket_type : "incident")
     const prefix: Record<string, string> = { incident: "INC", service_request: "REQ", problem: "PRB", change: "CHG" }
@@ -227,10 +379,20 @@ async function main() {
         counters.set(key, n)
         number = `${prefix[type]}${String(n).padStart(7, "0")}`
       }
-      if (await q1("select 1 from tickets where id = $1", [t.id], db)) {
+      // every edit made here raises the version; the row stays locked so none can slip in meanwhile
+      const present = await q1<{ untouched: boolean }>(
+        `select t.version = 1 and t.source = 'migration'
+                and not exists (select 1 from ticket_comments c where c.ticket_id = t.id and c.source <> 'migration') as untouched
+           from tickets t where t.id = $1 for update of t`,
+        [t.id],
+        db
+      )
+      if (present) {
         ticketIds.add(t.id)
-        bump("tickets_already_present")
-        continue
+        if (!REFRESH || !present.untouched) {
+          bump(REFRESH ? "tickets_edited_here_kept" : "tickets_already_present")
+          continue
+        }
       }
       const status: Status = legacyStatus(t.status)
       const cat = await categoryId(tenantId, t.category, t.sub_category)
@@ -238,13 +400,16 @@ async function main() {
       const finished = status === "closed" ? closedAt.get(t.id) ?? (t.updated_at ? new Date(t.updated_at) : created) : null
       const assignee = known(t.assignee)
       const firstResponse = t.assigned_at ?? (status !== "new" ? t.updated_at : null)
-      await exec(
+      const saved = await exec(
         `insert into tickets (id, tenant_id, number, ticket_type, status, subject, description, source, requester_id, requester_name, created_by,
                               contact, location, category_id, category, sub_category, impact, urgency, priority, assignee_id, assigned_at,
                               first_response_at, resolved_at, closed_at, close_comment, hold_reason, hold_started_at, hold_until,
-                              sla_response_due, sla_resolution_due, sla_response_breached, sla_resolution_breached, legacy, created_at, updated_at)
+                              sla_response_due, sla_resolution_due, sla_response_breached, sla_resolution_breached, legacy, created_at, updated_at,
+                              root_cause, workaround, known_error, change_type, risk, implementation_plan, backout_plan, planned_start, planned_end,
+                              sla_business_hours)
          values ($1, $2, $3, $4, $5, $6, $7, 'migration', $8, $9, $8, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21, $22,
-                 $23, $24, $25, $26, $27, coalesce($28, false), coalesce($29, false), $30, $31::timestamptz, coalesce($32::timestamptz, $31::timestamptz))`,
+                 $23, $24, $25, $26, $27, coalesce($28, false), coalesce($29, false), $30, $31::timestamptz, coalesce($32::timestamptz, $31::timestamptz),
+                 $33, $34, coalesce($35::boolean, false), $36, $37, $38, $39, $40::timestamptz, $41::timestamptz, coalesce($42::boolean, false))${present ? ON_CONFLICT_REFRESH : ""}`,
         [
           t.id, tenantId, number, type, status, String(t.subject ?? "(no subject)").slice(0, 300) || "(no subject)", t.description ?? null,
           known(t.requester_id), t.requester_name ?? null, t.contact ?? null, t.location ?? null, cat.id, cat.cat, cat.sub,
@@ -254,12 +419,29 @@ async function main() {
           t.sla_resolution_breached,
           JSON.stringify({ status: t.status, inventory: t.inventory ?? null, link: t.link ?? null, cc: t.cc ?? null, hold_comment: t.hold_comment ?? null, hold_duration_hours: t.hold_duration_hours ?? null, sla_paused_ms: t.sla_paused_ms ?? null }),
           created, t.updated_at,
+          t.root_cause ?? null, t.workaround ?? null, t.known_error ?? false,
+          typeof t.change_type === "string" && CHANGE_TYPES.includes(t.change_type.toLowerCase()) ? t.change_type.toLowerCase() : null,
+          level(t.risk), t.implementation_plan ?? null, t.backout_plan ?? null,
+          ...(t.planned_start && t.planned_end && new Date(t.planned_end) <= new Date(t.planned_start) ? [t.planned_start, null] : [t.planned_start ?? null, t.planned_end ?? null]),
+          t.sla_business_hours ?? false,
         ],
         db
       )
-      ticketIds.add(t.id)
-      bump("tickets")
-      bump(`tickets_${status}`)
+      if (present) {
+        if (!saved) {
+          bump("tickets_already_present")
+          continue
+        }
+        // the SLA clocks are rebuilt below; alerts raised by the replaced clocks go with them
+        await exec("delete from ticket_sla where ticket_id = $1", [t.id], db)
+        await exec("delete from ticket_activity where ticket_id = $1 and action in ('sla_breached', 'sla_warning') and not (id = any($2::uuid[]))", [t.id, activityIds], db)
+        refreshed.add(t.id)
+        bump("tickets_refreshed")
+      } else {
+        ticketIds.add(t.id)
+        bump("tickets")
+        bump(`tickets_${status}`)
+      }
 
       // SLA clocks from the stored deadlines (historical deadlines are kept as they were)
       const policy = await q1<{ id: string }>("select id from sla_policies where tenant_id = $1 and kind = 'sla' and ticket_type = $2 and priority = $3", [tenantId, type, priority(t.priority)], db)
@@ -270,8 +452,8 @@ async function main() {
         const st = stoppedAt ? (breached || stoppedAt > new Date(due) ? "breached" : "met") : paused ? "paused" : "active"
         await exec(
           `insert into ticket_sla (tenant_id, ticket_id, kind, policy_id, target_minutes, business_hours, started_at, due_at, status, paused_at, stopped_at, breached, breached_at)
-           values ($1, $2, $3, $4, $5, false, $6, $7, $8, $9, $10, $11, case when $11 then $7::timestamptz else null end)`,
-          [tenantId, t.id, kind, policy?.id ?? null, target, created, due, st, paused ? t.hold_started_at : null, stoppedAt, st === "breached"],
+           values ($1, $2, $3, $4, $5, $12, $6, $7, $8, $9, $10, $11, case when $11 then $7::timestamptz else null end)`,
+          [tenantId, t.id, kind, policy?.id ?? null, target, created, due, st, paused ? t.hold_started_at : null, stoppedAt, st === "breached", !!t.sla_business_hours],
           db
         )
         bump("sla_clocks")
@@ -285,6 +467,16 @@ async function main() {
         `insert into tenant_counters (tenant_id, record_type, last_value) values ($1, $2, $3)
          on conflict (tenant_id, record_type) do update set last_value = greatest(tenant_counters.last_value, excluded.last_value)`,
         [tenantId, type, n],
+        db
+      )
+    }
+    // the old system's own counters (numbers it handed out, including deleted records)
+    for (const c of legacyCounters) {
+      if (!tenantIds.includes(c.tenant_id) || !prefix[c.record_type] || !Number.isFinite(Number(c.last_value))) continue
+      await exec(
+        `insert into tenant_counters (tenant_id, record_type, last_value) values ($1, $2, $3)
+         on conflict (tenant_id, record_type) do update set last_value = greatest(tenant_counters.last_value, excluded.last_value)`,
+        [c.tenant_id, c.record_type, Number(c.last_value)],
         db
       )
     }
@@ -329,6 +521,9 @@ async function main() {
         [a.id, tenantOf(a), a.ticket_id, known(a.engineer_id), a.action ?? "assigned", a.assigned_at, a.unassigned_at],
         db
       )
+      if (!n && refreshed.has(a.ticket_id)) {
+        await exec("update ticket_assignments set action = $2, unassigned_at = $3::timestamptz where id = $1", [a.id, a.action ?? "assigned", a.unassigned_at], db)
+      }
       bump(n ? "assignments" : "assignments_skipped")
     }
     for (const l of links) {

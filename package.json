@@ -17,6 +17,7 @@
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "legacy:clone": "tsx scripts/legacy/clone-legacy.ts",
     "legacy:stage": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/legacy/stage-legacy.ps1",
     "legacy:import": "tsx scripts/legacy/import-legacy.ts",
     "legacy:unstage": "docker rm -f itsm-legacy-staging",
