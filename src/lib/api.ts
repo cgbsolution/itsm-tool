@@ -63,13 +63,23 @@ export function requirePerm(actor: Actor, perm: Permission) {
 export function csvResponse(filename: string, header: string[], rows: unknown[][]) {
   const cell = (v: unknown) => {
     let s = v === null || v === undefined ? "" : v instanceof Date ? v.toISOString() : Array.isArray(v) ? v.join("; ") : typeof v === "object" ? JSON.stringify(v) : String(v)
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s
+    if (typeof v !== "number" && /^[=+\-@\t\r]/.test(s)) s = "'" + s
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
   const body = "﻿" + [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n")
   return new NextResponse(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Cache-Control": "no-store",
+    },
+  })
+}
+
+export function xlsxResponse(filename: string, workbook: Buffer) {
+  return new NextResponse(new Uint8Array(workbook), {
+    headers: {
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${filename}"`,
       "Cache-Control": "no-store",
     },

@@ -2,6 +2,7 @@ import Link from "next/link"
 import type { ReactNode } from "react"
 import { requirePermission, can } from "@/lib/auth/session"
 import { ticketReport } from "@/lib/reports/queries"
+import { exportChoices, exportGroupsFor } from "@/lib/reports/export"
 import { addDays, formatPercent, localDay, resolveRange, type ReportRange } from "@/lib/reports/helpers"
 import { formatMinutes } from "@/lib/itsm/clock"
 import { formatDate } from "@/lib/format"
@@ -13,6 +14,7 @@ import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/components
 import { Field, FieldLabel } from "@/components/ui/field"
 import { FilterBar } from "@/components/common/filter-bar"
 import { CalendarPlus, CircleCheck, Gauge, Inbox, Timer } from "lucide-react"
+import { ExportDialog } from "./export-dialog"
 
 export const metadata = { title: "Reports" }
 
@@ -104,7 +106,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const tz = actor.tenant.timezone
   const range = resolveRange({ from: sp.from, to: sp.to }, tz)
   const type = sp.type && (TICKET_TYPES as readonly string[]).includes(sp.type) ? sp.type : ""
-  const r = await ticketReport(actor, { range, type: type || null })
+  const [r, choices] = await Promise.all([ticketReport(actor, { range, type: type || null }), exportChoices(actor)])
   const today = localDay(new Date(), tz)
   const base = { from: range.from, to: range.to, type }
   const sla = r.sla
@@ -122,9 +124,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                 Audit log
               </Link></Button>
             )}
-            <Button asChild variant="outline"><a href={`/api/export/tickets${qs({ view: "all", type })}`}>
-              Export tickets (CSV)
-            </a></Button>
+            <ExportDialog fieldGroups={exportGroupsFor(actor, choices)} assignmentGroups={choices.groups} periods={presets(today)} initial={base} />
           </>
         }
       />

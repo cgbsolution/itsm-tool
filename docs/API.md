@@ -71,6 +71,18 @@ Action inputs: `hold` → `holdReason`, `holdHours`; `resolve` → `resolutionCo
 ## Exports (CSV, signed-in users with `report.view` / `cmdb.view` / `audit.view`)
 `/api/export/tickets?…same filters…`, `/api/export/cis`, `/api/export/compliance`, `/api/export/audit`.
 
+`/api/export/tickets` can also return chosen columns, as the export dialog on Reports does:
+
+| Parameter | Meaning |
+|---|---|
+| `from`, `to` | First and last day (`YYYY-MM-DD`, tenant time zone). Leave one out for no limit |
+| `date` | The date they apply to: `created` (default), `updated`, `resolved` or `closed` |
+| `fields` | Comma-separated columns, such as `number,subject,created_at,custom.asset_tag` (default: all). The keys are in `src/lib/reports/export-fields.ts` |
+| `format` | `csv` (default) or `xlsx` |
+
+With any of these, column headings are readable names and times are in the tenant's time zone; without them, the
+fixed CSV columns with UTC times are returned. `view` is `active` unless you send `view=all`. A wrong value returns 400.
+
 ## Health
 - `GET /api/health`: the process is up (no database check).
 - `GET /api/ready`: database reachable and no pending migrations (HTTP 503 otherwise).

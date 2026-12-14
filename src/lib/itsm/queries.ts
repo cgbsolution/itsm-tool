@@ -52,8 +52,11 @@ function categoriesFor(view: string): Status[] | null {
   return null
 }
 
-export async function listTickets(actor: Actor, f: TicketFilters): Promise<{ rows: TicketListRow[]; total: number; page: number; pageSize: number }> {
-  const p = new Params()
+/**
+ * The conditions on `tickets t` for a set of filters: the actor's tenant, only tickets the actor
+ * may see, then the filters. Shared by the list and the export, so both show the same tickets.
+ */
+export function ticketConditions(actor: Actor, f: TicketFilters, p: Params): string[] {
   const where: string[] = [`t.tenant_id = ${p.add(actor.tenantId)}`]
   let meRef: string | null = null
   const me = () => (meRef ??= `${p.add(actor.id)}::uuid`)
@@ -84,14 +87,20 @@ export async function listTickets(actor: Actor, f: TicketFilters): Promise<{ row
     const like = p.add(`%${text.replace(/[\\%_]/g, (c) => "\\" + c)}%`)
     where.push(`(upper(t.number) = upper(${p.add(text)}) or t.search @@ plainto_tsquery('simple', ${p.add(text)}) or t.subject ilike ${like})`)
   }
-  const order =
-    f.sort === "priority"
-      ? "case t.priority when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end, t.created_at desc"
-      : f.sort === "due"
-        ? "t.sla_resolution_due asc nulls last, t.created_at desc"
-        : f.sort === "updated"
-          ? "t.updated_at desc"
-          : "t.created_at desc"
+  return where
+}
+
+/** ORDER BY of the list for `?sort=`. */
+export function ticketOrder(sort: string | undefined): string {
+  if (sort === "priority") return "case t.priority when 'critical' then 0 when 'high' then 1 when 'medium' then 2 else 3 end, t.created_at desc"
+  if (sort === "due") return "t.sla_resolution_due asc nulls last, t.created_at desc"
+  if (sort === "updated") return "t.updated_at desc"
+  return "t.created_at desc"
+}
+
+export async function listTickets(actor: Actor, f: TicketFilters): Promise<{ rows: TicketListRow[]; total: number; page: number; pageSize: number }> {
+  const p = new Params()
+  const where = ticketConditions(actor, f, p)
   const pageSize = Math.min(Math.max(f.pageSize ?? 25, 5), 200)
   const page = Math.max(f.page ?? 1, 1)
   const rows = await q<TicketListRow>(
@@ -104,7 +113,7 @@ export async function listTickets(actor: Actor, f: TicketFilters): Promise<{ row
        left join users a on a.id = t.assignee_id
        left join groups g on g.id = t.assignment_group_id
       where ${where.join(" and ")}
-      order by ${order}
+      order by ${ticketOrder(f.sort)}
       limit ${pageSize} offset ${(page - 1) * pageSize}`,
     p.values
   )

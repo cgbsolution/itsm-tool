@@ -15,6 +15,7 @@ const { decideApproval, myPendingApprovals } = await import("@/lib/itsm/approval
 const { runSlaCheck } = await import("@/lib/itsm/sla-jobs")
 const { verifyAuditChain } = await import("@/lib/audit")
 const { listTickets } = await import("@/lib/itsm/queries")
+const { exportChoices, exportDetails, exportGroupsFor, exportTicketColumns, parseExportRequest } = await import("@/lib/reports/export")
 
 let reachable = true
 try {
@@ -201,6 +202,51 @@ describe.skipIf(!reachable)("ticket service (integration)", () => {
     await exec("update tickets set hold_until = now() - interval '1 minute' where id = $1", [h.id])
     await runSlaCheck()
     expect((await q1<{ status: string }>("select status from tickets where id = $1", [h.id]))?.status).toBe("in_progress")
+  })
+
+  it("exports the chosen columns of the chosen tickets in the tenant's time zone", async () => {
+    const kolkata = (a: A): A => ({ ...a, tenant: { ...a.tenant, timezone: "Asia/Kolkata" } })
+    const run = async (actor: A, query: string) => {
+      const choices = await exportChoices(actor)
+      const req = parseExportRequest(new URLSearchParams(query), exportGroupsFor(actor, choices))
+      const result = await exportTicketColumns(actor, req)
+      return { req, choices, ...result }
+    }
+    await exec("insert into custom_fields (tenant_id, key, label, field_type) values ($1, 'sites', 'Sites', 'text')", [tenantId])
+    const early = await tickets.createTicket(actors.meera, { type: "incident", subject: "Export early", impact: "high", urgency: "high" })
+    const late = await tickets.createTicket(actors.john, { type: "incident", subject: "Export late", impact: "low", urgency: "low" })
+    // 18:29 and 18:30 UTC are the last minute of 10 March and the first of 11 March in India
+    await exec(`update tickets set created_at = '2025-03-10T18:29:00Z', resolved_at = '2025-03-12T00:14:00Z', custom = '{"sites": ["Pune", "Delhi"]}' where id = $1`, [early.id])
+    await exec("update tickets set created_at = '2025-03-10T18:30:00Z' where id = $1", [late.id])
+
+    const admin = kolkata(actors.admin)
+    const fields = "number,priority,requester,created_at,resolution_hours,response_breached,custom.sites"
+    const march10 = await run(admin, `view=all&from=2025-03-10&to=2025-03-10&fields=${fields}`)
+    expect(march10.rows).toEqual([[early.number, "P1 · Critical", "meera", "2025-03-10 23:59:00", "No", 29.75, "Pune; Delhi"]])
+    const both = await run(admin, `view=all&from=2025-03-10&to=2025-03-11&fields=number`)
+    expect(both.rows).toEqual([[late.number], [early.number]])
+    const byResolved = await run(admin, `view=all&date=resolved&from=2025-03-12&to=2025-03-12&fields=number`)
+    expect(byResolved.rows).toEqual([[early.number]])
+    expect((await run(admin, `view=all&priority=low&from=2025-03-10&to=2025-03-11&fields=number`)).rows).toEqual([[late.number]])
+    expect(exportDetails(admin, march10.req, march10, march10.choices)).toContainEqual(["Period", "10 Mar 2025 to 10 Mar 2025"])
+
+    // every column at once, for all dates: each one must be valid SQL
+    const everything = await run(admin, "view=all&format=xlsx")
+    expect(everything.req.fields.length).toBeGreaterThan(50)
+    expect(everything.rows.length).toBe((await listTickets(admin, { view: "all" })).total)
+    expect(everything.rows.every((r) => r.length === everything.req.fields.length)).toBe(true)
+
+    // somebody who sees only their own tickets exports only those, without email addresses
+    const own: A = { ...kolkata(actors.meera), permissions: new Set([...actors.meera.permissions, "report.view" as const]) }
+    expect((await run(own, "view=all&from=2025-03-10&to=2025-03-11&fields=number")).rows).toEqual([[early.number]])
+    await expect(run(own, "view=all&fields=requester_email")).rejects.toThrow(/not available/)
+    await expect(run(kolkata(actors.meera), "view=all&fields=number")).rejects.toThrow(/permission/)
+
+    const entry = await q1<{ summary: string; data: { fields: string[]; rows: number } }>(
+      "select summary, data from audit_log where tenant_id = $1 and action = 'report.tickets_exported' order by id limit 1",
+      [tenantId]
+    )
+    expect(entry).toMatchObject({ summary: "Exported 1 tickets to CSV", data: { rows: 1 } })
   })
 
   it("keeps the audit log intact and append-only", async () => {

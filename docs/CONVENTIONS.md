@@ -152,8 +152,9 @@ only exceptions.
 - **Tickets from other modules:** call `createTicket(actor, input, db)`, `linkCi`, etc. from
   `@/lib/itsm/tickets`. Never write to `tickets` directly.
 - **Route handlers:** `apiActor(req)` (session cookie or `Bearer itsm_pat_…` API token, with CSRF origin
-  check on writes), `requirePerm(actor, perm)`, `json()`, `apiError(e)`, `csvResponse(name, header, rows)`
-  from `@/lib/api`.
+  check on writes), `requirePerm(actor, perm)`, `json()`, `apiError(e)`, `csvResponse(name, header, rows)`,
+  `xlsxResponse(name, await buildXlsx(sheets))` from `@/lib/api` and `@/lib/files/xlsx`. A new ticket column in
+  the Reports export needs an entry in `src/lib/reports/export-fields.ts` and its SQL in `export.ts`.
 
 ## Checking your work
 
